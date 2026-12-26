@@ -1,5 +1,6 @@
 package com.vanillanetwork.block;
 
+import com.vanillanetwork.network.NetworkNode;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -16,14 +17,19 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-/** Plate that sits against a container. FACING points away from the container it is attached to. */
-public class ConnectorBlock extends DirectionalBlock {
+/** Plate that sits against a container. FACING points away from the container it is attached to, and is the only side a cable links to. */
+public class ConnectorBlock extends DirectionalBlock implements NetworkNode {
     private static final Map<Direction, VoxelShape> SHAPES = Shapes.rotateAll(
-            Shapes.or(Block.boxZ(12.0, 14.0, 16.0), Block.boxZ(4.0, 10.0, 14.0)));
+            Shapes.or(Block.boxZ(12.0, 14.0, 16.0), Block.boxZ(4.0, 0.0, 14.0)));
 
     public ConnectorBlock(BlockBehaviour.Properties properties) {
         super(properties);
         this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.UP));
+    }
+
+    @Override
+    public boolean canConnect(BlockState state, Direction side) {
+        return side == state.getValue(FACING);
     }
 
     @Override
