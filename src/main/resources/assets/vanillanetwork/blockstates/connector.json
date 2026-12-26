@@ -1,0 +1,30 @@
+{
+  "variants": {
+    "facing=down": {
+      "model": "vanillanetwork:block/connector",
+      "x": 180
+    },
+    "facing=east": {
+      "model": "vanillanetwork:block/connector",
+      "x": 90,
+      "y": 90
+    },
+    "facing=north": {
+      "model": "vanillanetwork:block/connector",
+      "x": 90
+    },
+    "facing=south": {
+      "model": "vanillanetwork:block/connector",
+      "x": 90,
+      "y": 180
+    },
+    "facing=up": {
+      "model": "vanillanetwork:block/connector"
+    },
+    "facing=west": {
+      "model": "vanillanetwork:block/connector",
+      "x": 90,
+      "y": 270
+    }
+  }
+}

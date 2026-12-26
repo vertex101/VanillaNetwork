@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "vanillanetwork:block/terminal",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "vanillanetwork:block/terminal"
+    },
+    "facing=south": {
+      "model": "vanillanetwork:block/terminal",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "vanillanetwork:block/terminal",
+      "y": 270
+    }
+  }
+}
