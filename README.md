@@ -15,4 +15,4 @@ Early-game, vanilla-friendly storage networks for NeoForge (Minecraft 26.3). Ite
 - [x] Search, sorting, recipes and textures
 - [x] Crafting terminal
 - [x] JEI support for the crafting terminal
-- [ ] Connector filters
+- [x] Connector filters

@@ -1,6 +1,7 @@
 package com.vanillanetwork.registry;
 
 import com.vanillanetwork.VanillaNetwork;
+import com.vanillanetwork.menu.ConnectorMenu;
 import com.vanillanetwork.menu.CraftingTerminalMenu;
 import com.vanillanetwork.menu.FillGridPayload;
 import com.vanillanetwork.menu.TerminalClickPayload;
@@ -25,6 +26,9 @@ public final class ModMenus {
 
     public static final DeferredHolder<MenuType<?>, MenuType<CraftingTerminalMenu>> CRAFTING_TERMINAL =
             MENUS.register("crafting_terminal", () -> new MenuType<>(CraftingTerminalMenu::new, FeatureFlags.VANILLA_SET));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<ConnectorMenu>> CONNECTOR =
+            MENUS.register("connector", () -> new MenuType<>(ConnectorMenu::new, FeatureFlags.VANILLA_SET));
 
     private ModMenus() {}
 

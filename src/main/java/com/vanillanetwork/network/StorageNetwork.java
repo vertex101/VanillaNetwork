@@ -1,8 +1,10 @@
 package com.vanillanetwork.network;
 
 import com.vanillanetwork.block.ConnectorBlock;
+import com.vanillanetwork.block.entity.ConnectorBlockEntity;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +21,7 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Snapshot of the containers reachable from a starting block. It holds positions only;
@@ -28,8 +31,14 @@ public record StorageNetwork(List<Container> containers) {
     /** How many blocks away from the terminal, measured along the cables, the network reaches. */
     public static final int MAX_RANGE = 64;
 
-    /** A container and the side its connector touches. */
-    public record Container(BlockPos pos, Direction side) {}
+    /** A container, the side its connector touches, and where that connector is. */
+    public record Container(BlockPos pos, Direction side, BlockPos connector) {}
+
+    /** A container that may receive an item, with what decides its turn. */
+    private record Target(ResourceHandler<ItemResource> handler, int priority, boolean meantFor, boolean holdsItem) {
+        static final Comparator<Target> BEST_FIRST =
+                Comparator.comparingInt(Target::priority).thenComparing(Target::meantFor).thenComparing(Target::holdsItem).reversed();
+    }
 
     private record Step(BlockPos pos, int distance) {}
 
@@ -53,7 +62,7 @@ public record StorageNetwork(List<Container> containers) {
 
             if (state.getBlock() instanceof ConnectorBlock) {
                 Direction side = state.getValue(ConnectorBlock.FACING);
-                addContainer(level, pos.relative(side.getOpposite()), side, seenContainers, containers);
+                addContainer(level, pos, side, seenContainers, containers);
             }
 
             if (step.distance() >= maxRange) {
@@ -90,29 +99,37 @@ public record StorageNetwork(List<Container> containers) {
     }
 
     /**
-     * Stores up to {@code amount} of an item, filling containers that already hold it before using any other.
+     * Stores up to {@code amount} of an item in the containers whose connector allows it. Higher priorities go
+     * first, then connectors that list the item, then containers that already hold it, then the closest.
      *
      * @return how many were stored
      */
     public int insert(Level level, ItemResource resource, int amount) {
-        List<ResourceHandler<ItemResource>> preferred = new ArrayList<>();
-        List<ResourceHandler<ItemResource>> others = new ArrayList<>();
-        for (ResourceHandler<ItemResource> handler : this.handlers(level)) {
-            (contains(handler, resource) ? preferred : others).add(handler);
-        }
-        preferred.addAll(others);
-
         int inserted = 0;
         try (Transaction transaction = Transaction.openRoot()) {
-            for (ResourceHandler<ItemResource> handler : preferred) {
+            for (Target target : this.targetsFor(level, resource)) {
                 if (inserted >= amount) {
                     break;
                 }
-                inserted += handler.insert(resource, amount - inserted, transaction);
+                inserted += target.handler().insert(resource, amount - inserted, transaction);
             }
             transaction.commit();
         }
         return inserted;
+    }
+
+    private List<Target> targetsFor(Level level, ItemResource resource) {
+        List<Target> targets = new ArrayList<>();
+        for (Container container : this.containers) {
+            ResourceHandler<ItemResource> handler = handler(level, container);
+            if (handler != null && level.getBlockEntity(container.connector()) instanceof ConnectorBlockEntity connector
+                    && connector.mayStore(resource)) {
+                targets.add(new Target(handler, connector.priority(), connector.isMeantFor(resource), contains(handler, resource)));
+            }
+        }
+        // The sort keeps equally good containers in order of distance.
+        targets.sort(Target.BEST_FIRST);
+        return targets;
     }
 
     /**
@@ -137,12 +154,16 @@ public record StorageNetwork(List<Container> containers) {
     private List<ResourceHandler<ItemResource>> handlers(Level level) {
         List<ResourceHandler<ItemResource>> handlers = new ArrayList<>();
         for (Container container : this.containers) {
-            ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, container.pos(), container.side());
+            ResourceHandler<ItemResource> handler = handler(level, container);
             if (handler != null) {
                 handlers.add(handler);
             }
         }
         return handlers;
+    }
+
+    private static @Nullable ResourceHandler<ItemResource> handler(Level level, Container container) {
+        return level.getCapability(Capabilities.Item.BLOCK, container.pos(), container.side());
     }
 
     private static boolean contains(ResourceHandler<ItemResource> handler, ItemResource resource) {
@@ -154,11 +175,12 @@ public record StorageNetwork(List<Container> containers) {
         return false;
     }
 
-    private static void addContainer(Level level, BlockPos pos, Direction side, Set<BlockPos> seen, List<Container> containers) {
+    private static void addContainer(Level level, BlockPos connector, Direction side, Set<BlockPos> seen, List<Container> containers) {
+        BlockPos pos = connector.relative(side.getOpposite());
         if (level.isLoaded(pos)
                 && level.getCapability(Capabilities.Item.BLOCK, pos, side) != null
                 && seen.add(canonicalPos(level, pos))) {
-            containers.add(new Container(pos, side));
+            containers.add(new Container(pos, side, connector));
         }
     }
 

@@ -5,6 +5,8 @@ import com.mojang.logging.LogUtils;
 import com.vanillanetwork.VanillaNetwork;
 import com.vanillanetwork.block.ConnectorBlock;
 import com.vanillanetwork.block.TerminalBlock;
+import com.vanillanetwork.block.entity.ConnectorBlockEntity;
+import com.vanillanetwork.menu.ConnectorMenu;
 import com.vanillanetwork.menu.CraftingTerminalMenu;
 import com.vanillanetwork.menu.TerminalMenu;
 import com.vanillanetwork.network.StoredItem;
@@ -145,7 +147,24 @@ public final class VisualCheck {
                     shoot(minecraft, "8_jei");
                 }
             }
-            case 264 -> minecraft.stop();
+            // Connector settings with real clicks: list the furnace from the hotbar, change the mode, raise the priority.
+            case 264 -> minecraft.gui.screen().onClose();
+            case 268 -> onServer(minecraft, player -> player.openMenu((ConnectorBlockEntity) player.level().getBlockEntity(origin.south().east(2))));
+            case 278 -> {
+                click(minecraft, 8, 148, InputConstants.MOD_SHIFT);
+                release(minecraft, 8, 148);
+                click(minecraft, 80, 41, 0);
+                release(minecraft, 80, 41);
+                click(minecraft, 154, 60, 0);
+                release(minecraft, 154, 60);
+            }
+            case 290 -> {
+                ConnectorMenu menu = (ConnectorMenu) minecraft.player.containerMenu;
+                report("connector settings", menu.getSlot(0).getItem().is(Items.FURNACE) && menu.mode() == ConnectorBlockEntity.Mode.EXCEPT
+                        && menu.priority() == 1 && minecraft.player.getInventory().getItem(0).is(Items.FURNACE));
+                shoot(minecraft, "9_connector");
+            }
+            case 294 -> minecraft.stop();
             default -> {}
         }
     }

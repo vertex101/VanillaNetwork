@@ -25,6 +25,7 @@ public final class VanillaNetworkClient {
     static void registerScreens(RegisterMenuScreensEvent event) {
         event.register(ModMenus.TERMINAL.get(), TerminalScreen<TerminalMenu>::new);
         event.register(ModMenus.CRAFTING_TERMINAL.get(), TerminalScreen<CraftingTerminalMenu>::new);
+        event.register(ModMenus.CONNECTOR.get(), ConnectorScreen::new);
     }
 
     @SubscribeEvent

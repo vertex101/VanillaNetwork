@@ -19,5 +19,16 @@
   "item.vanillanetwork.binder": "Binder",
   "block.vanillanetwork.crafting_terminal": "Crafting Terminal",
   "container.vanillanetwork.crafting_terminal": "Crafting Terminal",
-  "container.vanillanetwork.crafting_terminal.clear": "Store everything in the grid"
+  "container.vanillanetwork.crafting_terminal.clear": "Store everything in the grid",
+  "container.vanillanetwork.connector": "Network Connector",
+  "container.vanillanetwork.connector.mode.anything": "Store: anything",
+  "container.vanillanetwork.connector.mode.anything.tooltip": "Put items in the slots above to choose what is stored here. They are only copied, not used up.",
+  "container.vanillanetwork.connector.mode.only": "Store: only these",
+  "container.vanillanetwork.connector.mode.only.tooltip": "Only the items above are stored here.",
+  "container.vanillanetwork.connector.mode.except": "Store: all except these",
+  "container.vanillanetwork.connector.mode.except.tooltip": "Anything but the items above is stored here.",
+  "container.vanillanetwork.connector.mode.nothing": "Store: nothing",
+  "container.vanillanetwork.connector.mode.nothing.tooltip": "The network never puts items here, but you can still take them out. Good for furnaces.",
+  "container.vanillanetwork.connector.priority": "Priority",
+  "container.vanillanetwork.connector.priority.tooltip": "Higher priorities are filled first."
 }

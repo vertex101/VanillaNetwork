@@ -4,7 +4,9 @@ import com.vanillanetwork.VanillaNetwork;
 import com.vanillanetwork.block.CableBlock;
 import com.vanillanetwork.block.ConnectorBlock;
 import com.vanillanetwork.block.TerminalBlock;
+import com.vanillanetwork.block.entity.ConnectorBlockEntity;
 import com.vanillanetwork.client.ItemSearch;
+import com.vanillanetwork.menu.ConnectorMenu;
 import com.vanillanetwork.menu.CraftingTerminalMenu;
 import com.vanillanetwork.menu.GridPlan;
 import com.vanillanetwork.menu.TerminalClickPayload;
@@ -52,6 +54,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -99,6 +102,11 @@ public final class NetworkTests {
         TESTS.put("fill_grid_from_network_and_inventory", NetworkTests::fillGridFromNetworkAndInventory);
         TESTS.put("fill_grid_max", NetworkTests::fillGridMax);
         TESTS.put("fill_grid_keeps_items_when_full", NetworkTests::fillGridKeepsItemsWhenFull);
+        TESTS.put("filter_modes", NetworkTests::filterModes);
+        TESTS.put("filter_decides_destination", NetworkTests::filterDecidesDestination);
+        TESTS.put("filter_copies_items_only", NetworkTests::filterCopiesItemsOnly);
+        TESTS.put("filter_is_saved", NetworkTests::filterIsSaved);
+        TESTS.put("building_onto_connector", NetworkTests::buildingOntoConnector);
         TESTS.put("blocks_drop_themselves", NetworkTests::blocksDropThemselves);
     }
 
@@ -516,6 +524,141 @@ public final class NetworkTests {
         helper.assertValueEqual(stored(helper, ItemResource.of(Items.OAK_LOG)), 2L, "stored logs");
         helper.assertTrue(menu.slots.subList(CraftingTerminalMenu.RESULT_SLOT, menu.slots.size()).stream().noneMatch(Slot::hasItem), "grid and result should be empty");
         helper.succeed();
+    }
+
+    private static final BlockPos CHEST_CONNECTOR = new BlockPos(3, 1, 3);
+    private static final BlockPos BARREL_CONNECTOR = new BlockPos(5, 1, 5);
+
+    private static void filterModes(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        ConnectorMenu chest = connectorMenu(helper, CHEST_CONNECTOR);
+        ConnectorMenu barrel = connectorMenu(helper, BARREL_CONNECTOR);
+        // One click, since the barrel lists nothing.
+        barrel.clickMenuButton(null, ConnectorMenu.BUTTON_MODE);
+        helper.assertValueEqual(barrel.mode(), ConnectorBlockEntity.Mode.NOTHING, "barrel mode");
+        list(chest, Items.DIAMOND);
+        StorageNetwork network = StorageNetwork.scan(helper.getLevel(), helper.absolutePos(TERMINAL));
+        ItemResource dirt = ItemResource.of(Items.DIRT);
+        ItemResource diamond = ItemResource.of(Items.DIAMOND);
+        helper.assertValueEqual(network.insert(helper.getLevel(), dirt, 5), 0, "dirt allowed by neither");
+        helper.assertValueEqual(network.insert(helper.getLevel(), diamond, 5), 5, "diamonds listed for the chest");
+        chest.clickMenuButton(null, ConnectorMenu.BUTTON_MODE);
+        helper.assertValueEqual(network.insert(helper.getLevel(), diamond, 5), 0, "diamonds excluded");
+        helper.assertValueEqual(network.insert(helper.getLevel(), dirt, 5), 5, "dirt not excluded");
+        // Filters never stop items from being taken: 10 of these are in the barrel.
+        helper.assertValueEqual(network.extract(helper.getLevel(), ItemResource.of(Items.COBBLESTONE), 200), 138, "cobblestone taken");
+        helper.succeed();
+    }
+
+    private static void filterDecidesDestination(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        Container chest = container(helper, new BlockPos(3, 1, 2));
+        Container barrel = container(helper, new BlockPos(5, 1, 6));
+        ConnectorMenu barrelMenu = connectorMenu(helper, BARREL_CONNECTOR);
+        StorageNetwork network = StorageNetwork.scan(helper.getLevel(), helper.absolutePos(TERMINAL));
+        network.insert(helper.getLevel(), ItemResource.of(Items.DIRT), 1);
+        helper.assertValueEqual(chest.countItem(Items.DIRT), 1, "closest container first");
+        // The chest now holds dirt, but the barrel is set up for it. A damaged sword counts as a sword.
+        list(barrelMenu, Items.DIRT);
+        list(barrelMenu, Items.IRON_SWORD);
+        network.insert(helper.getLevel(), ItemResource.of(Items.DIRT), 1);
+        ItemStack damaged = new ItemStack(Items.IRON_SWORD);
+        damaged.setDamageValue(50);
+        network.insert(helper.getLevel(), ItemResource.of(damaged), 1);
+        helper.assertValueEqual(barrel.countItem(Items.DIRT), 1, "listed container before one that holds it");
+        helper.assertValueEqual(barrel.countItem(Items.IRON_SWORD), 2, "swords in the barrel");
+        // Priority beats everything else.
+        connectorMenu(helper, CHEST_CONNECTOR).clickMenuButton(null, ConnectorMenu.BUTTON_RAISE);
+        network.insert(helper.getLevel(), ItemResource.of(Items.DIRT), 1);
+        helper.assertValueEqual(chest.countItem(Items.DIRT), 2, "higher priority first");
+        for (int i = 0; i < 30; i++) {
+            barrelMenu.clickMenuButton(null, ConnectorMenu.BUTTON_LOWER);
+        }
+        helper.assertValueEqual(barrelMenu.priority(), -9, "lowest priority");
+        helper.succeed();
+    }
+
+    /** No click may turn a filter's copy into a real item, or use up the player's own. */
+    private static void filterCopiesItemsOnly(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        player.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 5));
+        ConnectorMenu menu = connectorMenu(helper, CHEST_CONNECTOR, player);
+        menu.clicked(36, LEFT_CLICK, ContainerInput.QUICK_MOVE, player);
+        menu.clicked(36, LEFT_CLICK, ContainerInput.QUICK_MOVE, player);
+        expectStack(helper, menu.getSlot(0).getItem(), Items.DIAMOND, 1);
+        helper.assertTrue(menu.getSlot(1).getItem().isEmpty(), "the same item should be listed once");
+        for (ContainerInput input : ContainerInput.values()) {
+            for (int button : new int[] {0, LEFT_CLICK, 3, 40}) {
+                menu.clicked(0, button, input, player);
+                menu.setCarried(ItemStack.EMPTY.copy());
+                if (menu.getSlot(0).getItem().isEmpty()) {
+                    menu.getSlot(0).set(new ItemStack(Items.DIAMOND));
+                }
+            }
+        }
+        // Double-clicking a real stack gathers matching items, but not the copy.
+        menu.setCarried(new ItemStack(Items.DIAMOND));
+        menu.clicked(10, LEFT_CLICK, ContainerInput.PICKUP_ALL, player);
+        helper.assertValueEqual(menu.getCarried().getCount() + player.getInventory().countItem(Items.DIAMOND), 6, "diamonds owned");
+        menu.setCarried(new ItemStack(Items.DIRT, 20));
+        menu.clicked(4, LEFT_CLICK, ContainerInput.PICKUP, player);
+        expectStack(helper, menu.getSlot(4).getItem(), Items.DIRT, 1);
+        expectStack(helper, menu.getCarried(), Items.DIRT, 20);
+        helper.assertItemEntityNotPresent(Items.DIAMOND);
+        // Breaking the connector must not drop the copies either.
+        helper.getLevel().destroyBlock(helper.absolutePos(CHEST_CONNECTOR), true);
+        helper.assertItemEntityNotPresent(Items.DIAMOND);
+        helper.assertItemEntityNotPresent(Items.DIRT);
+        helper.succeed();
+    }
+
+    private static void filterIsSaved(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        ConnectorMenu menu = connectorMenu(helper, CHEST_CONNECTOR);
+        menu.getSlot(6).set(new ItemStack(Items.EMERALD));
+        menu.clickMenuButton(null, ConnectorMenu.BUTTON_MODE);
+        menu.clickMenuButton(null, ConnectorMenu.BUTTON_RAISE);
+        BlockPos pos = helper.absolutePos(CHEST_CONNECTOR);
+        var registries = helper.getLevel().registryAccess();
+        var saved = helper.getLevel().getBlockEntity(pos).saveWithFullMetadata(registries);
+        var loaded = (ConnectorBlockEntity) BlockEntity.loadStatic(pos, helper.getLevel().getBlockState(pos), saved, registries);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        ConnectorMenu reopened = (ConnectorMenu) loaded.createMenu(1, player.getInventory(), player);
+        expectStack(helper, reopened.getSlot(6).getItem(), Items.EMERALD, 1);
+        helper.assertValueEqual(reopened.mode(), ConnectorBlockEntity.Mode.EXCEPT, "saved mode");
+        helper.assertValueEqual(reopened.priority(), 1, "saved priority");
+        helper.succeed();
+    }
+
+    /** Clicking a connector with a cable places it instead of opening the settings. */
+    private static void buildingOntoConnector(GameTestHelper helper) {
+        BlockPos connector = new BlockPos(4, 2, 4);
+        helper.setBlock(connector, ModBlocks.CONNECTOR.get().defaultBlockState().setValue(ConnectorBlock.FACING, Direction.NORTH));
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.CABLE.get()));
+        BlockPos pos = helper.absolutePos(connector);
+        helper.useBlock(connector, player, new BlockHitResult(Vec3.atCenterOf(pos), Direction.NORTH, pos, false));
+        helper.assertBlockPresent(ModBlocks.CABLE.get(), connector.north());
+        helper.succeed();
+    }
+
+    private static void list(ConnectorMenu menu, Item item) {
+        for (int slot = 0; slot < ConnectorBlockEntity.FILTER_SIZE; slot++) {
+            if (!menu.getSlot(slot).hasItem()) {
+                menu.getSlot(slot).set(new ItemStack(item));
+                return;
+            }
+        }
+    }
+
+    private static ConnectorMenu connectorMenu(GameTestHelper helper, BlockPos connector) {
+        return connectorMenu(helper, connector, helper.makeMockPlayer(GameType.SURVIVAL));
+    }
+
+    private static ConnectorMenu connectorMenu(GameTestHelper helper, BlockPos connector, Player player) {
+        var entity = (ConnectorBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(connector));
+        return (ConnectorMenu) entity.createMenu(1, player.getInventory(), player);
     }
 
     private static void gridPlanChoosesWell(GameTestHelper helper) {
