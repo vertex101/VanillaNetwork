@@ -26,6 +26,11 @@ sourceSets.main.resources {
     exclude("src/generated/**/.cache") // datagen cache files
 }
 
+// The MIT license asks for its text to go along with every copy.
+tasks.named('jar') {
+    from('LICENSE')
+}
+
 // In-game tests. Loaded by the development runs, but not included in the released jar.
 sourceSets {
     gametest {
