@@ -1,30 +1,325 @@
 {
-  "variants": {
-    "facing=down": {
-      "model": "vanillanetwork:block/connector",
-      "x": 180
+  "multipart": [
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector"
+      },
+      "when": {
+        "facing": "up"
+      }
     },
-    "facing=east": {
-      "model": "vanillanetwork:block/connector",
-      "x": 90,
-      "y": 90
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector_stem"
+      },
+      "when": {
+        "AND": [
+          {
+            "facing": "up"
+          },
+          {
+            "OR": [
+              {
+                "north": "true"
+              },
+              {
+                "east": "true"
+              },
+              {
+                "south": "true"
+              },
+              {
+                "west": "true"
+              },
+              {
+                "up": "true"
+              },
+              {
+                "down": "true"
+              }
+            ]
+          }
+        ]
+      }
     },
-    "facing=north": {
-      "model": "vanillanetwork:block/connector",
-      "x": 90
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector",
+        "x": 180
+      },
+      "when": {
+        "facing": "down"
+      }
     },
-    "facing=south": {
-      "model": "vanillanetwork:block/connector",
-      "x": 90,
-      "y": 180
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector_stem",
+        "x": 180
+      },
+      "when": {
+        "AND": [
+          {
+            "facing": "down"
+          },
+          {
+            "OR": [
+              {
+                "north": "true"
+              },
+              {
+                "east": "true"
+              },
+              {
+                "south": "true"
+              },
+              {
+                "west": "true"
+              },
+              {
+                "up": "true"
+              },
+              {
+                "down": "true"
+              }
+            ]
+          }
+        ]
+      }
     },
-    "facing=up": {
-      "model": "vanillanetwork:block/connector"
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector",
+        "x": 90
+      },
+      "when": {
+        "facing": "north"
+      }
     },
-    "facing=west": {
-      "model": "vanillanetwork:block/connector",
-      "x": 90,
-      "y": 270
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector_stem",
+        "x": 90
+      },
+      "when": {
+        "AND": [
+          {
+            "facing": "north"
+          },
+          {
+            "OR": [
+              {
+                "north": "true"
+              },
+              {
+                "east": "true"
+              },
+              {
+                "south": "true"
+              },
+              {
+                "west": "true"
+              },
+              {
+                "up": "true"
+              },
+              {
+                "down": "true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector",
+        "x": 90,
+        "y": 90
+      },
+      "when": {
+        "facing": "east"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector_stem",
+        "x": 90,
+        "y": 90
+      },
+      "when": {
+        "AND": [
+          {
+            "facing": "east"
+          },
+          {
+            "OR": [
+              {
+                "north": "true"
+              },
+              {
+                "east": "true"
+              },
+              {
+                "south": "true"
+              },
+              {
+                "west": "true"
+              },
+              {
+                "up": "true"
+              },
+              {
+                "down": "true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector",
+        "x": 90,
+        "y": 180
+      },
+      "when": {
+        "facing": "south"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector_stem",
+        "x": 90,
+        "y": 180
+      },
+      "when": {
+        "AND": [
+          {
+            "facing": "south"
+          },
+          {
+            "OR": [
+              {
+                "north": "true"
+              },
+              {
+                "east": "true"
+              },
+              {
+                "south": "true"
+              },
+              {
+                "west": "true"
+              },
+              {
+                "up": "true"
+              },
+              {
+                "down": "true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector",
+        "x": 90,
+        "y": 270
+      },
+      "when": {
+        "facing": "west"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector_stem",
+        "x": 90,
+        "y": 270
+      },
+      "when": {
+        "AND": [
+          {
+            "facing": "west"
+          },
+          {
+            "OR": [
+              {
+                "north": "true"
+              },
+              {
+                "east": "true"
+              },
+              {
+                "south": "true"
+              },
+              {
+                "west": "true"
+              },
+              {
+                "up": "true"
+              },
+              {
+                "down": "true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/cable_side"
+      },
+      "when": {
+        "north": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/cable_side",
+        "y": 90
+      },
+      "when": {
+        "east": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/cable_side",
+        "y": 180
+      },
+      "when": {
+        "south": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/cable_side",
+        "y": 270
+      },
+      "when": {
+        "west": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/cable_side",
+        "x": 270
+      },
+      "when": {
+        "up": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/cable_side",
+        "x": 90
+      },
+      "when": {
+        "down": "true"
+      }
     }
-  }
+  ]
 }

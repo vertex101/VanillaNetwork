@@ -4,22 +4,36 @@ import com.vanillanetwork.VanillaNetwork;
 import com.vanillanetwork.block.CableBlock;
 import com.vanillanetwork.block.ConnectorBlock;
 import com.vanillanetwork.block.TerminalBlock;
+import com.vanillanetwork.menu.TerminalClickPayload;
+import com.vanillanetwork.menu.TerminalContentsPayload;
+import com.vanillanetwork.menu.TerminalMenu;
 import com.vanillanetwork.network.StorageNetwork;
+import com.vanillanetwork.network.StoredItem;
 import com.vanillanetwork.registry.ModBlocks;
+import io.netty.buffer.Unpooled;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.FunctionGameTestInstance;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
@@ -32,6 +46,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 @EventBusSubscriber(modid = VanillaNetwork.MOD_ID)
 public final class NetworkTests {
@@ -46,7 +61,18 @@ public final class NetworkTests {
         TESTS.put("range_limit", NetworkTests::rangeLimit);
         TESTS.put("loops_are_safe", NetworkTests::loopsAreSafe);
         TESTS.put("cable_arms_follow_links", NetworkTests::cableArmsFollowLinks);
+        TESTS.put("connector_shares_block_with_cable", NetworkTests::connectorSharesBlockWithCable);
+        TESTS.put("neighbouring_connectors_link", NetworkTests::neighbouringConnectorsLink);
         TESTS.put("connector_attaches_to_all_faces", NetworkTests::connectorAttachesToAllFaces);
+        TESTS.put("counts_items_across_containers", NetworkTests::countsItemsAcrossContainers);
+        TESTS.put("terminal_notices_changes", NetworkTests::terminalNoticesChanges);
+        TESTS.put("contents_survive_network_transfer", NetworkTests::contentsSurviveNetworkTransfer);
+        TESTS.put("shortens_counts", NetworkTests::shortensCounts);
+        TESTS.put("take_and_put_with_cursor", NetworkTests::takeAndPutWithCursor);
+        TESTS.put("shift_click_both_ways", NetworkTests::shiftClickBothWays);
+        TESTS.put("prefers_matching_container", NetworkTests::prefersMatchingContainer);
+        TESTS.put("full_storage_and_inventory_lose_nothing", NetworkTests::fullStorageAndInventoryLoseNothing);
+        TESTS.put("rejects_bad_requests", NetworkTests::rejectsBadRequests);
         TESTS.put("blocks_drop_themselves", NetworkTests::blocksDropThemselves);
     }
 
@@ -132,8 +158,8 @@ public final class NetworkTests {
         helper.setBlock(cable.east(), ModBlocks.CABLE.get());
         helper.setBlock(cable.above(), Blocks.CHEST);
         attach(helper, cable, Direction.NORTH, Blocks.CHEST);
-        // A connector pointing elsewhere, and the front of a terminal, must not link.
-        helper.setBlock(cable.south(), ModBlocks.CONNECTOR.get().defaultBlockState().setValue(ConnectorBlock.FACING, Direction.UP));
+        // The panel side of a connector, and the front of a terminal, must not link.
+        helper.setBlock(cable.south(), ModBlocks.CONNECTOR.get().defaultBlockState().setValue(ConnectorBlock.FACING, Direction.SOUTH));
         helper.setBlock(cable.west(), ModBlocks.TERMINAL.get().defaultBlockState().setValue(TerminalBlock.FACING, Direction.EAST));
         helper.assertBlockProperty(cable, CableBlock.EAST, true);
         helper.assertBlockProperty(cable, CableBlock.NORTH, true);
@@ -142,6 +168,36 @@ public final class NetworkTests {
         helper.assertBlockProperty(cable, CableBlock.WEST, false);
         helper.setBlock(cable.east(), Blocks.AIR);
         helper.assertBlockProperty(cable, CableBlock.EAST, false);
+        helper.succeed();
+    }
+
+    private static void connectorSharesBlockWithCable(GameTestHelper helper) {
+        BlockPos connector = new BlockPos(4, 4, 4);
+        helper.setBlock(connector.north(), Blocks.CHEST);
+        helper.setBlock(connector, ModBlocks.CONNECTOR.get().defaultBlockState().setValue(ConnectorBlock.FACING, Direction.SOUTH));
+        // Alone, it is a panel two pixels thick against the chest.
+        BlockPos pos = helper.absolutePos(connector);
+        helper.assertValueEqual(helper.getLevel().getBlockState(pos).getShape(helper.getLevel(), pos).bounds().getZsize(), 0.125, "panel thickness");
+        for (Direction side : Direction.values()) {
+            if (side != Direction.NORTH) {
+                helper.setBlock(connector.relative(side), ModBlocks.CABLE.get());
+                helper.assertBlockProperty(connector, ConnectorBlock.PROPERTY_BY_DIRECTION.get(side), true);
+                helper.assertBlockProperty(connector.relative(side), CableBlock.PROPERTY_BY_DIRECTION.get(side.getOpposite()), true);
+            }
+        }
+        helper.setBlock(connector.north(), ModBlocks.CABLE.get());
+        helper.assertBlockProperty(connector, ConnectorBlock.NORTH, false);
+        helper.succeed();
+    }
+
+    /** A row of containers needs only connectors, with no cable between them. */
+    private static void neighbouringConnectorsLink(GameTestHelper helper) {
+        cableLine(helper, 0);
+        for (int x = 1; x <= 3; x++) {
+            helper.setBlock(TERMINAL.east(x), ModBlocks.CONNECTOR.get().defaultBlockState().setValue(ConnectorBlock.FACING, Direction.SOUTH));
+            helper.setBlock(TERMINAL.east(x).north(), Blocks.BARREL);
+        }
+        expect(helper, 3);
         helper.succeed();
     }
 
@@ -169,6 +225,184 @@ public final class NetworkTests {
             x += 3;
         }
         helper.succeed();
+    }
+
+    private static void countsItemsAcrossContainers(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        List<StoredItem> items = StorageNetwork.scan(helper.getLevel(), helper.absolutePos(TERMINAL)).countItems(helper.getLevel());
+        ItemStack damaged = new ItemStack(Items.IRON_SWORD);
+        damaged.setDamageValue(10);
+        // Damaged and undamaged swords are different items.
+        helper.assertValueEqual(Set.copyOf(items), Set.of(
+                new StoredItem(ItemResource.of(Items.COBBLESTONE), 138),
+                new StoredItem(ItemResource.of(Items.IRON_SWORD), 1),
+                new StoredItem(ItemResource.of(damaged), 1)), "stored items");
+        // Looking must never move anything.
+        helper.assertValueEqual(container(helper, new BlockPos(3, 1, 2)).getItem(0).getCount(), 64, "cobblestone left in the chest");
+        helper.succeed();
+    }
+
+    private static void terminalNoticesChanges(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        TerminalMenu menu = new TerminalMenu(1, helper.makeMockPlayer(GameType.SURVIVAL).getInventory(),
+                ContainerLevelAccess.create(helper.getLevel(), helper.absolutePos(TERMINAL)));
+        helper.assertTrue(menu.refresh(), "first read should count as a change");
+        helper.assertValueEqual(menu.contents().containerCount(), 2, "linked containers");
+        helper.assertFalse(menu.refresh(), "nothing changed");
+        container(helper, new BlockPos(3, 1, 2)).setItem(5, new ItemStack(Items.DIAMOND, 3));
+        helper.assertTrue(menu.refresh(), "added diamonds should be noticed");
+        helper.assertTrue(menu.contents().items().contains(new StoredItem(ItemResource.of(Items.DIAMOND), 3)), "diamonds should be listed");
+        helper.succeed();
+    }
+
+    private static void contentsSurviveNetworkTransfer(GameTestHelper helper) {
+        ItemStack named = new ItemStack(Items.DIAMOND_PICKAXE);
+        named.set(DataComponents.CUSTOM_NAME, Component.literal("Digger"));
+        var sent = new TerminalContentsPayload(7, 3, List.of(
+                new StoredItem(ItemResource.of(named), 1), new StoredItem(ItemResource.of(Items.DIRT), 5_000_000_000L)));
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());
+        TerminalContentsPayload.STREAM_CODEC.encode(buffer, sent);
+        helper.assertValueEqual(TerminalContentsPayload.STREAM_CODEC.decode(buffer), sent, "received contents");
+        helper.succeed();
+    }
+
+    private static void shortensCounts(GameTestHelper helper) {
+        Map.of(999L, "999", 1000L, "1K", 1299L, "1.2K", 9999L, "9.9K", 12_345L, "12K", 999_999L, "999K", 3_400_000L, "3.4M", 5_000_000_000L, "5B")
+                .forEach((count, text) -> helper.assertValueEqual(StoredItem.shorten(count), text, "short count"));
+        helper.succeed();
+    }
+
+    private static void takeAndPutWithCursor(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        TerminalMenu menu = openMenu(helper, helper.makeMockPlayer(GameType.SURVIVAL));
+        ItemResource cobble = ItemResource.of(Items.COBBLESTONE);
+        menu.handleClick(TerminalClickPayload.Action.TAKE_STACK, cobble);
+        expectStack(helper, menu.getCarried(), Items.COBBLESTONE, 64);
+        helper.assertValueEqual(stored(helper, cobble), 74L, "stored after taking a stack");
+        menu.handleClick(TerminalClickPayload.Action.PUT_ONE, null);
+        expectStack(helper, menu.getCarried(), Items.COBBLESTONE, 63);
+        menu.handleClick(TerminalClickPayload.Action.PUT_ALL, null);
+        helper.assertTrue(menu.getCarried().isEmpty(), "cursor should be empty");
+        helper.assertValueEqual(stored(helper, cobble), 138L, "stored after putting everything back");
+        menu.handleClick(TerminalClickPayload.Action.TAKE_HALF, cobble);
+        expectStack(helper, menu.getCarried(), Items.COBBLESTONE, 32);
+        menu.handleClick(TerminalClickPayload.Action.PUT_ALL, null);
+        // Half of a single item is that item, and its data must survive.
+        ItemStack damaged = new ItemStack(Items.IRON_SWORD);
+        damaged.setDamageValue(10);
+        menu.handleClick(TerminalClickPayload.Action.TAKE_HALF, ItemResource.of(damaged));
+        helper.assertTrue(ItemStack.matches(menu.getCarried(), damaged), "should hold the damaged sword");
+        helper.succeed();
+    }
+
+    private static void shiftClickBothWays(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        TerminalMenu menu = openMenu(helper, player);
+        ItemResource cobble = ItemResource.of(Items.COBBLESTONE);
+        menu.handleClick(TerminalClickPayload.Action.TAKE_TO_INVENTORY, cobble);
+        // Like a vanilla chest, the last hotbar slot fills first.
+        expectStack(helper, player.getInventory().getItem(8), Items.COBBLESTONE, 64);
+        helper.assertValueEqual(stored(helper, cobble), 74L, "stored after taking");
+        menu.quickMoveStack(player, 35);
+        helper.assertTrue(player.getInventory().getItem(8).isEmpty(), "hotbar slot should be empty");
+        helper.assertValueEqual(stored(helper, cobble), 138L, "stored after putting back");
+        helper.succeed();
+    }
+
+    private static void prefersMatchingContainer(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        container(helper, new BlockPos(5, 1, 6)).setItem(0, new ItemStack(Items.DIAMOND));
+        TerminalMenu menu = openMenu(helper, helper.makeMockPlayer(GameType.SURVIVAL));
+        // The chest is closer, but only the barrel holds diamonds.
+        menu.setCarried(new ItemStack(Items.DIAMOND, 5));
+        menu.handleClick(TerminalClickPayload.Action.PUT_ALL, null);
+        expectStack(helper, container(helper, new BlockPos(5, 1, 6)).getItem(0), Items.DIAMOND, 6);
+        helper.succeed();
+    }
+
+    private static void fullStorageAndInventoryLoseNothing(GameTestHelper helper) {
+        cableLine(helper, 1);
+        attach(helper, new BlockPos(2, 1, 4), Direction.NORTH, Blocks.BARREL);
+        Container barrel = container(helper, new BlockPos(2, 1, 2));
+        for (int slot = 0; slot < 27; slot++) {
+            barrel.setItem(slot, new ItemStack(Items.DIRT, slot == 0 ? 54 : 64));
+        }
+        ItemResource dirt = ItemResource.of(Items.DIRT);
+        long total = 27 * 64 - 10;
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        TerminalMenu menu = openMenu(helper, player);
+        // Room for only 10 of these 64.
+        player.getInventory().setItem(0, new ItemStack(Items.DIRT, 64));
+        menu.quickMoveStack(player, 27);
+        expectStack(helper, player.getInventory().getItem(0), Items.DIRT, 54);
+        helper.assertValueEqual(stored(helper, dirt), total + 10, "stored in full barrel");
+        // An unrelated item does not fit at all.
+        menu.setCarried(new ItemStack(Items.STONE, 7));
+        menu.handleClick(TerminalClickPayload.Action.PUT_ALL, null);
+        expectStack(helper, menu.getCarried(), Items.STONE, 7);
+        menu.setCarried(ItemStack.EMPTY);
+        // The player has room for 10 dirt and nothing else.
+        for (int slot = 1; slot < 36; slot++) {
+            player.getInventory().setItem(slot, new ItemStack(Items.STONE, 64));
+        }
+        menu.handleClick(TerminalClickPayload.Action.TAKE_TO_INVENTORY, dirt);
+        expectStack(helper, player.getInventory().getItem(0), Items.DIRT, 64);
+        helper.assertValueEqual(stored(helper, dirt), total, "stored after filling the inventory");
+        menu.handleClick(TerminalClickPayload.Action.TAKE_TO_INVENTORY, dirt);
+        helper.assertValueEqual(stored(helper, dirt), total, "stored when the inventory is full");
+        helper.succeed();
+    }
+
+    /** What a modified client could send. */
+    private static void rejectsBadRequests(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        TerminalMenu menu = openMenu(helper, helper.makeMockPlayer(GameType.SURVIVAL));
+        menu.handleClick(TerminalClickPayload.Action.TAKE_STACK, ItemResource.of(Items.NETHERITE_BLOCK));
+        menu.handleClick(TerminalClickPayload.Action.TAKE_HALF, ItemResource.of(Items.NETHERITE_BLOCK));
+        menu.handleClick(TerminalClickPayload.Action.TAKE_STACK, null);
+        menu.handleClick(TerminalClickPayload.Action.TAKE_TO_INVENTORY, ItemResource.EMPTY);
+        menu.handleClick(TerminalClickPayload.Action.PUT_ALL, null);
+        helper.assertTrue(menu.getCarried().isEmpty(), "nothing should have been taken");
+        // Taking with a full cursor must not overwrite what it holds.
+        menu.setCarried(new ItemStack(Items.DIAMOND, 2));
+        menu.handleClick(TerminalClickPayload.Action.TAKE_STACK, ItemResource.of(Items.COBBLESTONE));
+        expectStack(helper, menu.getCarried(), Items.DIAMOND, 2);
+        helper.assertValueEqual(stored(helper, ItemResource.of(Items.COBBLESTONE)), 138L, "stored cobblestone");
+        helper.succeed();
+    }
+
+    private static TerminalMenu openMenu(GameTestHelper helper, Player player) {
+        return new TerminalMenu(1, player.getInventory(), ContainerLevelAccess.create(helper.getLevel(), helper.absolutePos(TERMINAL)));
+    }
+
+    private static long stored(GameTestHelper helper, ItemResource item) {
+        return StorageNetwork.scan(helper.getLevel(), helper.absolutePos(TERMINAL)).countItems(helper.getLevel()).stream()
+                .filter(stored -> stored.resource().equals(item)).mapToLong(StoredItem::count).sum();
+    }
+
+    private static void expectStack(GameTestHelper helper, ItemStack stack, Item item, int count) {
+        helper.assertTrue(stack.is(item) && stack.getCount() == count, "expected " + count + " " + item + " but found " + stack);
+    }
+
+    /** 138 cobblestone split over a chest and a barrel, plus one new and one damaged sword. */
+    private static void fillTwoContainers(GameTestHelper helper) {
+        cableLine(helper, 4);
+        attach(helper, new BlockPos(3, 1, 4), Direction.NORTH, Blocks.CHEST);
+        attach(helper, new BlockPos(5, 1, 4), Direction.SOUTH, Blocks.BARREL);
+        ItemStack damaged = new ItemStack(Items.IRON_SWORD);
+        damaged.setDamageValue(10);
+        Container chest = container(helper, new BlockPos(3, 1, 2));
+        chest.setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        chest.setItem(9, new ItemStack(Items.COBBLESTONE, 64));
+        chest.setItem(10, new ItemStack(Items.IRON_SWORD));
+        Container barrel = container(helper, new BlockPos(5, 1, 6));
+        barrel.setItem(3, new ItemStack(Items.COBBLESTONE, 10));
+        barrel.setItem(4, damaged);
+    }
+
+    private static Container container(GameTestHelper helper, BlockPos pos) {
+        return (Container) helper.getLevel().getBlockEntity(helper.absolutePos(pos));
     }
 
     /** Terminal with its screen facing west and a straight line of cables running east from it. */

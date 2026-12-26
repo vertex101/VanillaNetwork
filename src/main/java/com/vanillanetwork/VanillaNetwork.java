@@ -2,6 +2,7 @@ package com.vanillanetwork;
 
 import com.vanillanetwork.registry.ModBlocks;
 import com.vanillanetwork.registry.ModCreativeTabs;
+import com.vanillanetwork.registry.ModMenus;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 
@@ -12,6 +13,7 @@ public class VanillaNetwork {
 
     public VanillaNetwork(IEventBus modEventBus) {
         ModBlocks.register(modEventBus);
+        ModMenus.register(modEventBus);
         ModCreativeTabs.register(modEventBus);
     }
 }

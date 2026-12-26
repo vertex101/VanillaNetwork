@@ -4,12 +4,13 @@ Early-game, vanilla-friendly storage networks for NeoForge (Minecraft 26.3). Ite
 
 - `gradlew runClient`: start the game with the mod
 - `gradlew runGameTestServer`: run the in-game tests
+- `gradlew runVisualCheck`: build a sample network and save screenshots to `run/visual/screenshots`
 - `gradlew build`: build the jar into `build/libs`
 
 ## Roadmap
 - [x] Project setup, placeable cable, connector and terminal
 - [x] Cables connect and find attached containers
-- [ ] Terminal shows the combined item list
-- [ ] Take out and put in items
+- [x] Terminal shows the combined item list
+- [x] Take out and put in items
 - [ ] Search, sorting, recipes and textures
 - [ ] Crafting terminal, then filters

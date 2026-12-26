@@ -3,5 +3,9 @@
   "block.vanillanetwork.cable": "Network Cable",
   "block.vanillanetwork.connector": "Network Connector",
   "block.vanillanetwork.terminal": "Network Terminal",
-  "message.vanillanetwork.linked_containers": "Linked containers: %s"
+  "container.vanillanetwork.terminal": "Network Terminal",
+  "container.vanillanetwork.terminal.containers": "Linked: %s",
+  "container.vanillanetwork.terminal.stored": "Stored: %s",
+  "container.vanillanetwork.terminal.no_containers": "No containers linked",
+  "container.vanillanetwork.terminal.empty": "Nothing stored yet"
 }

@@ -1,45 +1,67 @@
 package com.vanillanetwork.block;
 
-import com.vanillanetwork.network.NetworkNode;
 import java.util.Map;
+import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.DirectionalBlock;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-/** Plate that sits against a container. FACING points away from the container it is attached to, and is the only side a cable links to. */
-public class ConnectorBlock extends DirectionalBlock implements NetworkNode {
-    private static final Map<Direction, VoxelShape> SHAPES = Shapes.rotateAll(
-            Shapes.or(Block.boxZ(12.0, 14.0, 16.0), Block.boxZ(4.0, 0.0, 14.0)));
+/**
+ * Flat panel that sits against a container, with room for the cable in the same block. FACING points
+ * away from the container. The cable part only shows once something is linked, and links on every
+ * side except the container's.
+ */
+public class ConnectorBlock extends LinkingBlock {
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.FACING;
+
+    private final Function<BlockState, VoxelShape> shapes = this.makeShapes();
 
     public ConnectorBlock(BlockBehaviour.Properties properties) {
         super(properties);
-        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.UP));
+        this.registerDefaultState(this.defaultBlockState().setValue(FACING, Direction.UP));
+    }
+
+    private Function<BlockState, VoxelShape> makeShapes() {
+        Map<Direction, VoxelShape> panels = Shapes.rotateAll(Block.boxZ(12.0, 14.0, 16.0));
+        Map<Direction, VoxelShape> stems = Shapes.rotateAll(Block.boxZ(CABLE_SIZE, 6.0, 14.0));
+        Map<Direction, VoxelShape> arms = Shapes.rotateAll(Block.boxZ(CABLE_SIZE, 0.0, 6.0));
+        return this.getShapeForEachState(state -> {
+            VoxelShape shape = panels.get(state.getValue(FACING));
+            for (Direction direction : Direction.values()) {
+                if (state.getValue(PROPERTY_BY_DIRECTION.get(direction))) {
+                    shape = Shapes.or(shape, stems.get(state.getValue(FACING)), arms.get(direction));
+                }
+            }
+            return shape;
+        });
     }
 
     @Override
     public boolean canConnect(BlockState state, Direction side) {
-        return side == state.getValue(FACING);
+        return side != state.getValue(FACING).getOpposite();
     }
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return SHAPES.get(state.getValue(FACING));
+        return this.shapes.apply(state);
     }
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        return this.defaultBlockState().setValue(FACING, context.getClickedFace());
+        BlockState state = this.defaultBlockState().setValue(FACING, context.getClickedFace());
+        return this.withLinks(state, context.getLevel(), context.getClickedPos());
     }
 
     @Override
@@ -54,6 +76,7 @@ public class ConnectorBlock extends DirectionalBlock implements NetworkNode {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
         builder.add(FACING);
     }
 }
