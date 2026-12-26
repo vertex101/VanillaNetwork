@@ -6,13 +6,19 @@ import com.vanillanetwork.menu.TerminalMenu;
 import com.vanillanetwork.registry.ModMenus;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
 
+@Mod(value = VanillaNetwork.MOD_ID, dist = Dist.CLIENT)
 @EventBusSubscriber(modid = VanillaNetwork.MOD_ID, value = Dist.CLIENT)
 public final class VanillaNetworkClient {
-    private VanillaNetworkClient() {}
+    public VanillaNetworkClient(ModContainer container) {
+        container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
+    }
 
     @SubscribeEvent
     static void registerScreens(RegisterMenuScreensEvent event) {

@@ -20,6 +20,8 @@ public final class ModCreativeTabs {
                 output.accept(ModBlocks.TERMINAL.get());
                 output.accept(ModBlocks.CONNECTOR.get());
                 output.accept(ModBlocks.CABLE.get());
+                output.accept(ModItems.BINDER_MIX.get());
+                output.accept(ModItems.BINDER.get());
             }).build());
 
     private ModCreativeTabs() {}

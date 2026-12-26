@@ -7,5 +7,14 @@
   "container.vanillanetwork.terminal.containers": "Linked: %s",
   "container.vanillanetwork.terminal.stored": "Stored: %s",
   "container.vanillanetwork.terminal.no_containers": "No containers linked",
-  "container.vanillanetwork.terminal.empty": "Nothing stored yet"
+  "container.vanillanetwork.terminal.empty": "Nothing stored yet",
+  "container.vanillanetwork.terminal.search": "Search...",
+  "container.vanillanetwork.terminal.no_matches": "No matching items",
+  "container.vanillanetwork.terminal.sort.name": "A",
+  "container.vanillanetwork.terminal.sort.name.tooltip": "Sorted by name",
+  "container.vanillanetwork.terminal.sort.amount": "#",
+  "container.vanillanetwork.terminal.sort.amount.tooltip": "Sorted by amount",
+  "vanillanetwork.configuration.sortOrder": "Terminal sort order",
+  "item.vanillanetwork.binder_mix": "Binder Mix",
+  "item.vanillanetwork.binder": "Binder"
 }

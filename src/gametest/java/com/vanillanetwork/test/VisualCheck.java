@@ -8,12 +8,15 @@ import com.vanillanetwork.block.TerminalBlock;
 import com.vanillanetwork.menu.TerminalMenu;
 import com.vanillanetwork.network.StoredItem;
 import com.vanillanetwork.registry.ModBlocks;
+import com.vanillanetwork.registry.ModItems;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.core.BlockPos;
@@ -72,25 +75,45 @@ public final class VisualCheck {
             case 60 -> shoot(minecraft, "1_network");
             case 62 -> onServer(minecraft, VisualCheck::viewFromBehind);
             case 75 -> shoot(minecraft, "1_network_behind");
-            case 78 -> onServer(minecraft, player -> open(player, origin));
-            case 98 -> shoot(minecraft, "2_terminal");
+            case 76 -> onServer(minecraft, VisualCheck::viewCloseUp);
+            case 88 -> shoot(minecraft, "1_close_up");
+            case 90 -> onServer(minecraft, player -> open(player, origin));
+            case 110 -> shoot(minecraft, "2_terminal");
             // Real clicks through the screen: take the first item, store it again, then store the torches.
-            case 99 -> click(minecraft, 8, 18, 0);
-            case 100 -> release(minecraft, 8, 18);
-            case 108 -> report("take", !minecraft.player.containerMenu.getCarried().isEmpty());
-            case 109 -> shoot(minecraft, "2_terminal_holding");
-            case 110 -> click(minecraft, 8, 18, 0);
-            case 111 -> release(minecraft, 8, 18);
-            case 119 -> report("put", minecraft.player.containerMenu.getCarried().isEmpty());
-            case 120 -> click(minecraft, 8, 198, InputConstants.MOD_SHIFT);
-            case 121 -> release(minecraft, 8, 198);
-            case 129 -> report("shift-click", minecraft.player.getInventory().getItem(0).isEmpty()
+            case 111 -> click(minecraft, 8, 18, 0);
+            case 112 -> release(minecraft, 8, 18);
+            case 120 -> report("take", !minecraft.player.containerMenu.getCarried().isEmpty());
+            case 121 -> shoot(minecraft, "2_terminal_holding");
+            case 122 -> click(minecraft, 8, 18, 0);
+            case 123 -> release(minecraft, 8, 18);
+            case 131 -> report("put", minecraft.player.containerMenu.getCarried().isEmpty());
+            case 132 -> click(minecraft, 8, 198, InputConstants.MOD_SHIFT);
+            case 133 -> release(minecraft, 8, 198);
+            case 141 -> report("shift-click", minecraft.player.getInventory().getItem(0).isEmpty()
                     && ((TerminalMenu) minecraft.player.containerMenu).contents().items().contains(new StoredItem(ItemResource.of(Items.TORCH), 12)));
-            case 130 -> minecraft.gui.screen().mouseScrolled(0, 0, 0, -1);
-            case 134 -> shoot(minecraft, "3_scrolled");
-            case 138 -> onServer(minecraft, player -> open(player, origin.west(4)));
-            case 158 -> shoot(minecraft, "4_no_containers");
-            case 165 -> minecraft.stop();
+            case 142 -> minecraft.gui.screen().mouseScrolled(0, 0, 0, -1);
+            case 146 -> shoot(minecraft, "3_scrolled");
+            // Type "e" in the search box: it must search, not close the screen. Then sort by amount.
+            case 148 -> {
+                click(minecraft, 105, 2, 0);
+                release(minecraft, 105, 2);
+                minecraft.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_E, InputConstants.KEY_E, 0));
+                "sword".chars().forEach(letter -> minecraft.gui.screen().charTyped(new CharacterEvent(letter)));
+            }
+            case 154 -> shoot(minecraft, "5_search");
+            case 155 -> report("typing keeps the screen open", minecraft.gui.screen() instanceof AbstractContainerScreen<?>);
+            case 156 -> {
+                minecraft.gui.screen().mouseClicked(at(minecraft, 105, 2, 0, InputConstants.MOUSE_BUTTON_RIGHT), false);
+                minecraft.gui.screen().mouseReleased(at(minecraft, 105, 2, 0, InputConstants.MOUSE_BUTTON_RIGHT));
+                click(minecraft, 173, 2, 0);
+                release(minecraft, 173, 2);
+            }
+            case 162 -> shoot(minecraft, "6_sorted_by_amount");
+            // Back to the default, since the choice is remembered.
+            case 163 -> click(minecraft, 173, 2, 0);
+            case 164 -> onServer(minecraft, player -> open(player, origin.west(4)));
+            case 184 -> shoot(minecraft, "4_no_containers");
+            case 192 -> minecraft.stop();
             default -> {}
         }
     }
@@ -148,6 +171,8 @@ public final class VisualCheck {
         top.setItem(0, sword);
         top.setItem(1, new ItemStack(Items.DIAMOND_SWORD));
         top.setItem(2, new ItemStack(Items.ENDER_PEARL, 16));
+        top.setItem(3, new ItemStack(ModItems.BINDER.get(), 6));
+        top.setItem(4, new ItemStack(ModItems.BINDER_MIX.get(), 4));
         player.getInventory().setItem(0, new ItemStack(Items.TORCH, 12));
 
         player.getAbilities().flying = true;
@@ -157,6 +182,10 @@ public final class VisualCheck {
 
     private static void viewFromBehind(ServerPlayer player) {
         player.teleportTo(player.level(), origin.getX() + 2.0, origin.getY() + 1.5, origin.getZ() + 5.5, Set.of(), 180.0F, 25.0F, true);
+    }
+
+    private static void viewCloseUp(ServerPlayer player) {
+        player.teleportTo(player.level(), origin.getX() - 0.6, origin.getY() + 0.3, origin.getZ() - 1.8, Set.of(), 0.0F, 30.0F, true);
     }
 
     private static void open(ServerPlayer player, BlockPos pos) {
@@ -178,9 +207,13 @@ public final class VisualCheck {
     }
 
     private static MouseButtonEvent at(Minecraft minecraft, int x, int y, int modifiers) {
+        return at(minecraft, x, y, modifiers, InputConstants.MOUSE_BUTTON_LEFT);
+    }
+
+    private static MouseButtonEvent at(Minecraft minecraft, int x, int y, int modifiers, int button) {
         var screen = (AbstractContainerScreen<?>) minecraft.gui.screen();
         return new MouseButtonEvent(screen.getLeftPos() + x + 8, screen.getTopPos() + y + 8,
-                new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, modifiers));
+                new MouseButtonInfo(button, modifiers));
     }
 
     private static void report(String check, boolean passed) {

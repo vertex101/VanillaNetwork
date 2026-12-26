@@ -9,13 +9,19 @@ import com.vanillanetwork.network.StoredItem;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
@@ -42,16 +48,49 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     private static final int SCROLLER_HEIGHT = 15;
     private static final int LABEL_COLOR = 0xFF404040;
 
-    private record Entry(StoredItem item, ItemStack icon, String name) {}
+    private record Entry(StoredItem item, ItemStack icon, String name, String modId) {
+        static Entry of(StoredItem item) {
+            ItemStack icon = item.resource().toStack();
+            String modId = BuiltInRegistries.ITEM.getKey(icon.getItem()).getNamespace();
+            return new Entry(item, icon, icon.getHoverName().getString(), modId);
+        }
+    }
 
     private @Nullable TerminalContentsPayload shownContents;
+    private List<Entry> allEntries = List.of();
+    /** What the grid shows: the entries that match the search, in order. */
     private List<Entry> entries = List.of();
+    private EditBox searchBox;
+    private Button sortButton;
     private int firstRow;
     private boolean scrolling;
     private boolean ignoreNextRelease;
 
     public TerminalScreen(TerminalMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, 195, 222);
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        // Runs again when the window is resized, so keep what was typed.
+        String query = this.searchBox == null ? "" : this.searchBox.getValue();
+        this.searchBox = new EditBox(this.font, this.leftPos + 101, this.topPos + 6, 67, 9, Component.translatable("itemGroup.search"));
+        this.searchBox.setMaxLength(50);
+        this.searchBox.setBordered(false);
+        this.searchBox.setTextColor(0xFFFFFFFF);
+        this.searchBox.setInvertHighlightedTextColor(false);
+        this.searchBox.setHint(Component.translatable("container.vanillanetwork.terminal.search").withStyle(EditBox.SEARCH_HINT_STYLE));
+        this.searchBox.setValue(query);
+        this.searchBox.setResponder(text -> {
+            this.firstRow = 0;
+            this.filterAndSort();
+        });
+        this.addRenderableWidget(this.searchBox);
+
+        this.sortButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.toggleSortOrder())
+                .bounds(this.leftPos + SCROLLBAR_X - 1, this.topPos + 3, 14, 13).build());
+        this.updateSortButton();
     }
 
     @Override
@@ -75,9 +114,8 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
 
         if (this.shownContents != null && this.entries.isEmpty()) {
-            Component message = Component.translatable(this.shownContents.containerCount() == 0
-                    ? "container.vanillanetwork.terminal.no_containers"
-                    : "container.vanillanetwork.terminal.empty");
+            String reason = this.shownContents.containerCount() == 0 ? "no_containers" : this.allEntries.isEmpty() ? "empty" : "no_matches";
+            Component message = Component.translatable("container.vanillanetwork.terminal." + reason);
             int y = this.topPos + GRID_Y + 2 * SLOT + 4;
             int x = this.leftPos + GRID_X + (GRID_WIDTH - this.font.width(message)) / 2;
             graphics.text(this.font, message, x, y, 0xFFFFFFFF, true);
@@ -113,7 +151,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         super.extractLabels(graphics, mouseX, mouseY);
         if (this.shownContents != null) {
             Component containers = Component.translatable("container.vanillanetwork.terminal.containers", this.shownContents.containerCount());
-            graphics.text(this.font, containers, GRID_X + GRID_WIDTH - 1 - this.font.width(containers), this.titleLabelY, LABEL_COLOR, false);
+            graphics.text(this.font, containers, GRID_X + GRID_WIDTH - 1 - this.font.width(containers), this.inventoryLabelY, LABEL_COLOR, false);
         }
     }
 
@@ -132,18 +170,43 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         graphics.setTooltipForNextFrame(this.font, lines, icon.getTooltipImage(), icon, mouseX, mouseY, icon.get(DataComponents.TOOLTIP_STYLE));
     }
 
-    /** Sorted by name, so items keep their place while their counts change. */
     private void updateEntries() {
         TerminalContentsPayload contents = this.menu.contents();
         if (contents == this.shownContents || contents == null) {
             return;
         }
         this.shownContents = contents;
-        this.entries = contents.items().stream()
-                .map(item -> new Entry(item, item.resource().toStack(), item.resource().getHoverName().getString()))
-                .sorted(Comparator.comparing(Entry::name, String.CASE_INSENSITIVE_ORDER))
+        this.allEntries = contents.items().stream().map(Entry::of).toList();
+        this.filterAndSort();
+    }
+
+    private void filterAndSort() {
+        String query = this.searchBox.getValue();
+        // Ties are broken by name, so items do not swap places between updates.
+        Comparator<Entry> order = Comparator.comparing(Entry::name, String.CASE_INSENSITIVE_ORDER);
+        if (ClientConfig.SORT_ORDER.get() == ClientConfig.SortOrder.AMOUNT) {
+            order = Comparator.comparingLong((Entry entry) -> entry.item().count()).reversed().thenComparing(order);
+        }
+        this.entries = this.allEntries.stream()
+                .filter(entry -> ItemSearch.matches(query, entry.name(), entry.modId()))
+                .sorted(order)
                 .toList();
         this.firstRow = Math.min(this.firstRow, this.maxFirstRow());
+    }
+
+    private void toggleSortOrder() {
+        boolean byName = ClientConfig.SORT_ORDER.get() == ClientConfig.SortOrder.NAME;
+        ClientConfig.SORT_ORDER.set(byName ? ClientConfig.SortOrder.AMOUNT : ClientConfig.SortOrder.NAME);
+        ClientConfig.SORT_ORDER.save();
+        this.updateSortButton();
+        this.firstRow = 0;
+        this.filterAndSort();
+    }
+
+    private void updateSortButton() {
+        String order = ClientConfig.SORT_ORDER.get().name().toLowerCase(Locale.ROOT);
+        this.sortButton.setMessage(Component.translatable("container.vanillanetwork.terminal.sort." + order));
+        this.sortButton.setTooltip(Tooltip.create(Component.translatable("container.vanillanetwork.terminal.sort." + order + ".tooltip")));
     }
 
     private int maxFirstRow() {
@@ -168,8 +231,28 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         return index < this.entries.size() ? index : -1;
     }
 
+    /** While typing, letters must not trigger shortcuts such as closing the screen. */
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (!event.isEscape() && this.searchBox.canConsumeInput()) {
+            this.searchBox.keyPressed(event);
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (this.searchBox.isMouseOver(event.x(), event.y())) {
+            if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
+                this.searchBox.setValue("");
+                this.setFocused(this.searchBox);
+                this.ignoreNextRelease = true;
+                return true;
+            }
+        } else {
+            this.setFocused(null);
+        }
         if (this.maxFirstRow() > 0
                 && this.isHovering(SCROLLBAR_X, GRID_Y, SCROLLER_WIDTH, GRID_HEIGHT - 2, event.x(), event.y())) {
             this.scrolling = true;

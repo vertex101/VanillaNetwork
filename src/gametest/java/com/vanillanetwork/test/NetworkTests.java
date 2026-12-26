@@ -4,13 +4,16 @@ import com.vanillanetwork.VanillaNetwork;
 import com.vanillanetwork.block.CableBlock;
 import com.vanillanetwork.block.ConnectorBlock;
 import com.vanillanetwork.block.TerminalBlock;
+import com.vanillanetwork.client.ItemSearch;
 import com.vanillanetwork.menu.TerminalClickPayload;
 import com.vanillanetwork.menu.TerminalContentsPayload;
 import com.vanillanetwork.menu.TerminalMenu;
 import com.vanillanetwork.network.StorageNetwork;
 import com.vanillanetwork.network.StoredItem;
 import com.vanillanetwork.registry.ModBlocks;
+import com.vanillanetwork.registry.ModItems;
 import io.netty.buffer.Unpooled;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +38,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -73,6 +79,8 @@ public final class NetworkTests {
         TESTS.put("prefers_matching_container", NetworkTests::prefersMatchingContainer);
         TESTS.put("full_storage_and_inventory_lose_nothing", NetworkTests::fullStorageAndInventoryLoseNothing);
         TESTS.put("rejects_bad_requests", NetworkTests::rejectsBadRequests);
+        TESTS.put("search_matches", NetworkTests::searchMatches);
+        TESTS.put("recipes_craft", NetworkTests::recipesCraft);
         TESTS.put("blocks_drop_themselves", NetworkTests::blocksDropThemselves);
     }
 
@@ -370,6 +378,39 @@ public final class NetworkTests {
         expectStack(helper, menu.getCarried(), Items.DIAMOND, 2);
         helper.assertValueEqual(stored(helper, ItemResource.of(Items.COBBLESTONE)), 138L, "stored cobblestone");
         helper.succeed();
+    }
+
+    private static void searchMatches(GameTestHelper helper) {
+        helper.assertTrue(ItemSearch.matches("", "Oak Planks", "minecraft"), "an empty search shows everything");
+        helper.assertTrue(ItemSearch.matches("PLANK oak", "Oak Planks", "minecraft"), "any case, any order");
+        helper.assertFalse(ItemSearch.matches("oak door", "Oak Planks", "minecraft"), "every word must match");
+        helper.assertTrue(ItemSearch.matches("@vanillanet cable", "Network Cable", "vanillanetwork"), "mod and name");
+        helper.assertFalse(ItemSearch.matches("@vanillanet", "Oak Planks", "minecraft"), "other mod");
+        helper.succeed();
+    }
+
+    private static void recipesCraft(GameTestHelper helper) {
+        Item cu = Items.COPPER_INGOT;
+        Item binder = ModItems.BINDER.get();
+        expectCraft(helper, ModBlocks.CABLE.asItem(), 8, binder, binder, binder, cu, cu, cu, binder, binder, binder);
+        // Shapeless and small enough for the inventory's own 2x2 grid; red sand and coarse dirt also work.
+        expectCraft(helper, ModItems.BINDER_MIX.get(), 4, Items.DIRT, Items.SAND, Items.AIR, Items.GRAVEL, Items.CLAY_BALL);
+        expectCraft(helper, ModItems.BINDER_MIX.get(), 4, Items.RED_SAND, Items.COARSE_DIRT, Items.AIR, Items.CLAY_BALL, Items.GRAVEL);
+        SingleRecipeInput mix = new SingleRecipeInput(new ItemStack(ModItems.BINDER_MIX.get()));
+        ItemStack smelted = helper.getLevel().recipeAccess().getRecipeFor(RecipeType.SMELTING, mix, helper.getLevel())
+                .map(recipe -> recipe.value().assemble(mix)).orElse(ItemStack.EMPTY);
+        expectStack(helper, smelted, binder, 1);
+        expectCraft(helper, ModBlocks.CONNECTOR.asItem(), 4, Items.AIR, cu, Items.AIR, cu, Items.HOPPER, cu, Items.AIR, cu, Items.AIR);
+        Item plank = Items.BIRCH_PLANKS;
+        expectCraft(helper, ModBlocks.TERMINAL.asItem(), 1, plank, Items.GLASS, plank, cu, Items.REDSTONE, cu, plank, plank, plank);
+        helper.succeed();
+    }
+
+    private static void expectCraft(GameTestHelper helper, Item result, int count, Item... grid) {
+        CraftingInput input = CraftingInput.of(3, 3, Arrays.stream(Arrays.copyOf(grid, 9)).map(item -> item == null ? ItemStack.EMPTY : new ItemStack(item)).toList());
+        ItemStack crafted = helper.getLevel().recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, helper.getLevel())
+                .map(recipe -> recipe.value().assemble(input)).orElse(ItemStack.EMPTY);
+        expectStack(helper, crafted, result, count);
     }
 
     private static TerminalMenu openMenu(GameTestHelper helper, Player player) {

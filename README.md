@@ -12,5 +12,5 @@ Early-game, vanilla-friendly storage networks for NeoForge (Minecraft 26.3). Ite
 - [x] Cables connect and find attached containers
 - [x] Terminal shows the combined item list
 - [x] Take out and put in items
-- [ ] Search, sorting, recipes and textures
+- [x] Search, sorting, recipes and textures
 - [ ] Crafting terminal, then filters

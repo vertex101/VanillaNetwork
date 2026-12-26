@@ -2,7 +2,7 @@
   "parent": "minecraft:block/block",
   "textures": {
     "particle": "#all",
-    "all": "minecraft:block/cut_copper"
+    "all": "vanillanetwork:block/connector"
   },
   "elements": [
     {

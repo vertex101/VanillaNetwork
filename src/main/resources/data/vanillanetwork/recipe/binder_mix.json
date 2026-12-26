@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:clay_ball",
+    "minecraft:gravel",
+    [
+      "minecraft:sand",
+      "minecraft:red_sand"
+    ],
+    "#minecraft:dirt"
+  ],
+  "result": {
+    "count": 4,
+    "id": "vanillanetwork:binder_mix"
+  }
+}
