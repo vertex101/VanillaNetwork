@@ -5,6 +5,8 @@ on: [push, pull_request]
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,29 +35,18 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew build
 
-      - name: Keep the jar
+      # Pushing a tag such as v0.2.0 publishes that version on the Releases page.
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/libs/*.jar --verify-tag --title "Vanilla Network $GITHUB_REF_NAME" --generate-notes
+
+      # Only a convenience, so a full storage quota must not fail the build.
+      - name: Keep the jar as a test build
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: vanillanetwork
           path: build/libs/*.jar
-          if-no-files-found: error
-
-  # Pushing a tag such as v0.2.0 publishes that version on the Releases page.
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Get the jar
-        uses: actions/download-artifact@v8
-        with:
-          name: vanillanetwork
-          path: jars
-
-      - name: Publish the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" jars/*.jar --verify-tag --title "Vanilla Network $GITHUB_REF_NAME" --generate-notes
+          retention-days: 7
