@@ -22,7 +22,9 @@ public record TerminalClickPayload(int containerId, Action action, Optional<Item
         /** Store everything on the cursor. */
         PUT_ALL,
         /** Store one item from the cursor. */
-        PUT_ONE
+        PUT_ONE,
+        /** Store everything in the crafting grid. */
+        CLEAR_GRID
     }
 
     public static final Type<TerminalClickPayload> TYPE =

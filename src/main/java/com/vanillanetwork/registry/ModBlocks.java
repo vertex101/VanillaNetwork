@@ -3,6 +3,7 @@ package com.vanillanetwork.registry;
 import com.vanillanetwork.VanillaNetwork;
 import com.vanillanetwork.block.CableBlock;
 import com.vanillanetwork.block.ConnectorBlock;
+import com.vanillanetwork.block.CraftingTerminalBlock;
 import com.vanillanetwork.block.TerminalBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.material.MapColor;
@@ -21,10 +22,14 @@ public final class ModBlocks {
     public static final DeferredBlock<TerminalBlock> TERMINAL = BLOCKS.registerBlock("terminal", TerminalBlock::new,
             p -> p.mapColor(MapColor.WOOD).strength(2.5F).sound(SoundType.WOOD).ignitedByLava());
 
+    public static final DeferredBlock<CraftingTerminalBlock> CRAFTING_TERMINAL = BLOCKS.registerBlock("crafting_terminal", CraftingTerminalBlock::new,
+            p -> p.mapColor(MapColor.WOOD).strength(2.5F).sound(SoundType.WOOD).ignitedByLava());
+
     static {
         ITEMS.registerSimpleBlockItem(CABLE);
         ITEMS.registerSimpleBlockItem(CONNECTOR);
         ITEMS.registerSimpleBlockItem(TERMINAL);
+        ITEMS.registerSimpleBlockItem(CRAFTING_TERMINAL);
     }
 
     private ModBlocks() {}

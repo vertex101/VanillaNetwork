@@ -18,6 +18,7 @@ public final class ModCreativeTabs {
             .icon(() -> new ItemStack(ModBlocks.TERMINAL.get()))
             .displayItems((parameters, output) -> {
                 output.accept(ModBlocks.TERMINAL.get());
+                output.accept(ModBlocks.CRAFTING_TERMINAL.get());
                 output.accept(ModBlocks.CONNECTOR.get());
                 output.accept(ModBlocks.CABLE.get());
                 output.accept(ModItems.BINDER_MIX.get());

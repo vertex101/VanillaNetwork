@@ -5,6 +5,7 @@ import com.mojang.logging.LogUtils;
 import com.vanillanetwork.VanillaNetwork;
 import com.vanillanetwork.block.ConnectorBlock;
 import com.vanillanetwork.block.TerminalBlock;
+import com.vanillanetwork.menu.CraftingTerminalMenu;
 import com.vanillanetwork.menu.TerminalMenu;
 import com.vanillanetwork.network.StoredItem;
 import com.vanillanetwork.registry.ModBlocks;
@@ -40,6 +41,7 @@ import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.transfer.item.ItemResource;
@@ -51,6 +53,7 @@ public final class VisualCheck {
     private static boolean worldRequested;
     private static int ticks;
     private static BlockPos origin;
+    private static long cobblestoneBefore;
 
     private VisualCheck() {}
 
@@ -113,7 +116,36 @@ public final class VisualCheck {
             case 163 -> click(minecraft, 173, 2, 0);
             case 164 -> onServer(minecraft, player -> open(player, origin.west(4)));
             case 184 -> shoot(minecraft, "4_no_containers");
-            case 192 -> minecraft.stop();
+            // Craft a furnace with real clicks: the grid must refill, and closing must return what is left in it.
+            case 192 -> onServer(minecraft, player -> open(player, origin.west()));
+            case 197 -> onServer(minecraft, VisualCheck::fillGrid);
+            case 207 -> shoot(minecraft, "7_crafting");
+            case 208 -> cobblestoneBefore = stored(minecraft, Items.COBBLESTONE);
+            case 209 -> click(minecraft, 224, 196, 0);
+            case 210 -> release(minecraft, 224, 196);
+            case 222 -> report("craft and refill", minecraft.player.containerMenu.getCarried().is(Items.FURNACE)
+                    && minecraft.player.containerMenu.getSlot(CraftingTerminalMenu.GRID_START).hasItem()
+                    && minecraft.player.containerMenu.getSlot(CraftingTerminalMenu.RESULT_SLOT).hasItem()
+                    && stored(minecraft, Items.COBBLESTONE) == cobblestoneBefore - 8);
+            case 223 -> minecraft.gui.screen().onClose();
+            case 232 -> report("closing returns items", minecraft.player.getInventory().countItem(Items.COBBLESTONE) == 8
+                    && minecraft.player.getInventory().countItem(Items.FURNACE) == 1);
+            // JEI's + button, if JEI is in run/visual/mods.
+            case 234 -> onServer(minecraft, player -> open(player, origin.west()));
+            case 244 -> {
+                if (ModList.get().isLoaded("jei")) {
+                    report("JEI refuses without ingredients", JeiCheck.transfer(minecraft, "diamond_block").isPresent());
+                    report("JEI accepts", JeiCheck.transfer(minecraft, "furnace").isEmpty());
+                }
+            }
+            case 259 -> {
+                if (ModList.get().isLoaded("jei")) {
+                    report("JEI fills the grid", minecraft.player.containerMenu.getSlot(CraftingTerminalMenu.RESULT_SLOT).getItem().is(Items.FURNACE)
+                            && minecraft.player.containerMenu.getSlot(CraftingTerminalMenu.GRID_START).getItem().getCount() == 64);
+                    shoot(minecraft, "8_jei");
+                }
+            }
+            case 264 -> minecraft.stop();
             default -> {}
         }
     }
@@ -134,6 +166,7 @@ public final class VisualCheck {
         BlockState terminal = ModBlocks.TERMINAL.get().defaultBlockState().setValue(TerminalBlock.FACING, Direction.NORTH);
         level.setBlockAndUpdate(origin, terminal);
         level.setBlockAndUpdate(origin.west(4), terminal);
+        level.setBlockAndUpdate(origin.west(), ModBlocks.CRAFTING_TERMINAL.get().defaultBlockState().setValue(TerminalBlock.FACING, Direction.NORTH));
 
         // Containers level with the terminal, and one line of cables and connectors behind them.
         BlockPos corner = origin.south();
@@ -171,6 +204,10 @@ public final class VisualCheck {
         top.setItem(0, sword);
         top.setItem(1, new ItemStack(Items.DIAMOND_SWORD));
         top.setItem(2, new ItemStack(Items.ENDER_PEARL, 16));
+        // Three-digit counts, which are the ones most likely to run into each other.
+        for (int slot = 5; slot < 11; slot++) {
+            top.setItem(slot, new ItemStack(slot < 7 ? Items.GLASS : Items.OAK_LOG, 64));
+        }
         top.setItem(3, new ItemStack(ModItems.BINDER.get(), 6));
         top.setItem(4, new ItemStack(ModItems.BINDER_MIX.get(), 4));
         player.getInventory().setItem(0, new ItemStack(Items.TORCH, 12));
@@ -182,6 +219,19 @@ public final class VisualCheck {
 
     private static void viewFromBehind(ServerPlayer player) {
         player.teleportTo(player.level(), origin.getX() + 2.0, origin.getY() + 1.5, origin.getZ() + 5.5, Set.of(), 180.0F, 25.0F, true);
+    }
+
+    private static void fillGrid(ServerPlayer player) {
+        for (int slot = 0; slot < 9; slot++) {
+            if (slot != 4) {
+                player.containerMenu.getSlot(CraftingTerminalMenu.GRID_START + slot).set(new ItemStack(Items.COBBLESTONE));
+            }
+        }
+    }
+
+    private static long stored(Minecraft minecraft, Item item) {
+        return ((TerminalMenu) minecraft.player.containerMenu).contents().items().stream()
+                .filter(stored -> stored.resource().is(item)).mapToLong(StoredItem::count).sum();
     }
 
     private static void viewCloseUp(ServerPlayer player) {

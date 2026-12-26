@@ -5,6 +5,8 @@ import com.vanillanetwork.block.CableBlock;
 import com.vanillanetwork.block.ConnectorBlock;
 import com.vanillanetwork.block.TerminalBlock;
 import com.vanillanetwork.client.ItemSearch;
+import com.vanillanetwork.menu.CraftingTerminalMenu;
+import com.vanillanetwork.menu.GridPlan;
 import com.vanillanetwork.menu.TerminalClickPayload;
 import com.vanillanetwork.menu.TerminalContentsPayload;
 import com.vanillanetwork.menu.TerminalMenu;
@@ -13,10 +15,13 @@ import com.vanillanetwork.network.StoredItem;
 import com.vanillanetwork.registry.ModBlocks;
 import com.vanillanetwork.registry.ModItems;
 import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -33,7 +38,9 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -57,6 +64,8 @@ import net.neoforged.neoforge.transfer.item.ItemResource;
 @EventBusSubscriber(modid = VanillaNetwork.MOD_ID)
 public final class NetworkTests {
     private static final Map<String, Consumer<GameTestHelper>> TESTS = new LinkedHashMap<>();
+    /** Vanilla numbers the left mouse button 1. */
+    private static final int LEFT_CLICK = 1;
     private static final BlockPos TERMINAL = new BlockPos(1, 1, 4);
 
     static {
@@ -81,6 +90,15 @@ public final class NetworkTests {
         TESTS.put("rejects_bad_requests", NetworkTests::rejectsBadRequests);
         TESTS.put("search_matches", NetworkTests::searchMatches);
         TESTS.put("recipes_craft", NetworkTests::recipesCraft);
+        TESTS.put("crafting_refills_from_network", NetworkTests::craftingRefillsFromNetwork);
+        TESTS.put("shift_crafting_makes_one_stack", NetworkTests::shiftCraftingMakesOneStack);
+        TESTS.put("shift_crafting_stops_without_room", NetworkTests::shiftCraftingStopsWithoutRoom);
+        TESTS.put("crafting_keeps_empty_buckets", NetworkTests::craftingKeepsEmptyBuckets);
+        TESTS.put("clearing_grid_stores_items", NetworkTests::clearingGridStoresItems);
+        TESTS.put("grid_plan_chooses_well", NetworkTests::gridPlanChoosesWell);
+        TESTS.put("fill_grid_from_network_and_inventory", NetworkTests::fillGridFromNetworkAndInventory);
+        TESTS.put("fill_grid_max", NetworkTests::fillGridMax);
+        TESTS.put("fill_grid_keeps_items_when_full", NetworkTests::fillGridKeepsItemsWhenFull);
         TESTS.put("blocks_drop_themselves", NetworkTests::blocksDropThemselves);
     }
 
@@ -225,12 +243,12 @@ public final class NetworkTests {
 
     private static void blocksDropThemselves(GameTestHelper helper) {
         int x = 1;
-        for (var block : new Block[] {ModBlocks.CABLE.get(), ModBlocks.CONNECTOR.get(), ModBlocks.TERMINAL.get()}) {
+        for (var block : new Block[] {ModBlocks.CABLE.get(), ModBlocks.CONNECTOR.get(), ModBlocks.TERMINAL.get(), ModBlocks.CRAFTING_TERMINAL.get()}) {
             BlockPos pos = new BlockPos(x, 1, 4);
             helper.setBlock(pos, block);
             helper.getLevel().destroyBlock(helper.absolutePos(pos), true);
-            helper.assertItemEntityPresent(block.asItem(), pos, 2.0);
-            x += 3;
+            helper.assertItemEntityPresent(block.asItem(), pos, 1.5);
+            x += 2;
         }
         helper.succeed();
     }
@@ -393,6 +411,7 @@ public final class NetworkTests {
         Item cu = Items.COPPER_INGOT;
         Item binder = ModItems.BINDER.get();
         expectCraft(helper, ModBlocks.CABLE.asItem(), 8, binder, binder, binder, cu, cu, cu, binder, binder, binder);
+        expectCraft(helper, ModBlocks.CRAFTING_TERMINAL.asItem(), 1, ModBlocks.TERMINAL.asItem(), Items.CRAFTING_TABLE);
         // Shapeless and small enough for the inventory's own 2x2 grid; red sand and coarse dirt also work.
         expectCraft(helper, ModItems.BINDER_MIX.get(), 4, Items.DIRT, Items.SAND, Items.AIR, Items.GRAVEL, Items.CLAY_BALL);
         expectCraft(helper, ModItems.BINDER_MIX.get(), 4, Items.RED_SAND, Items.COARSE_DIRT, Items.AIR, Items.CLAY_BALL, Items.GRAVEL);
@@ -411,6 +430,172 @@ public final class NetworkTests {
         ItemStack crafted = helper.getLevel().recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, helper.getLevel())
                 .map(recipe -> recipe.value().assemble(input)).orElse(ItemStack.EMPTY);
         expectStack(helper, crafted, result, count);
+    }
+
+    private static void craftingRefillsFromNetwork(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        CraftingTerminalMenu menu = openCraftingMenu(helper, player);
+        ItemResource cobble = ItemResource.of(Items.COBBLESTONE);
+        for (int slot = 0; slot < 9; slot++) {
+            if (slot != 4) {
+                menu.getSlot(CraftingTerminalMenu.GRID_START + slot).set(new ItemStack(Items.COBBLESTONE));
+            }
+        }
+        expectStack(helper, menu.getSlot(CraftingTerminalMenu.RESULT_SLOT).getItem(), Items.FURNACE, 1);
+        menu.clicked(CraftingTerminalMenu.RESULT_SLOT, LEFT_CLICK, ContainerInput.PICKUP, player);
+        expectStack(helper, menu.getCarried(), Items.FURNACE, 1);
+        helper.assertValueEqual(stored(helper, cobble), 130L, "stored after refilling 8");
+        expectStack(helper, menu.getSlot(CraftingTerminalMenu.RESULT_SLOT).getItem(), Items.FURNACE, 1);
+        // 130 left refill 16 more times; the last refill is incomplete, so crafting stops there.
+        menu.setCarried(ItemStack.EMPTY);
+        menu.quickMoveStack(player, CraftingTerminalMenu.RESULT_SLOT);
+        helper.assertValueEqual(player.getInventory().countItem(Items.FURNACE), 17, "furnaces");
+        helper.assertValueEqual(stored(helper, cobble), 0L, "stored after using it all");
+        int inGrid = 0;
+        for (int slot = 0; slot < 9; slot++) {
+            inGrid += menu.getSlot(CraftingTerminalMenu.GRID_START + slot).getItem().getCount();
+        }
+        helper.assertValueEqual(inGrid, 2, "cobblestone left in the grid");
+        helper.succeed();
+    }
+
+    private static void shiftCraftingMakesOneStack(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        container(helper, new BlockPos(5, 1, 6)).setItem(0, new ItemStack(Items.OAK_LOG, 64));
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        CraftingTerminalMenu menu = openCraftingMenu(helper, player);
+        menu.getSlot(CraftingTerminalMenu.GRID_START).set(new ItemStack(Items.OAK_LOG));
+        menu.quickMoveStack(player, CraftingTerminalMenu.RESULT_SLOT);
+        helper.assertValueEqual(player.getInventory().countItem(Items.OAK_PLANKS), 64, "planks");
+        helper.assertValueEqual(stored(helper, ItemResource.of(Items.OAK_LOG)), 48L, "logs left");
+        helper.succeed();
+    }
+
+    private static void shiftCraftingStopsWithoutRoom(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        container(helper, new BlockPos(5, 1, 6)).setItem(0, new ItemStack(Items.OAK_LOG, 64));
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        for (int slot = 0; slot < 36; slot++) {
+            player.getInventory().setItem(slot, slot == 0 ? new ItemStack(Items.OAK_PLANKS, 54) : new ItemStack(Items.STONE, 64));
+        }
+        CraftingTerminalMenu menu = openCraftingMenu(helper, player);
+        menu.getSlot(CraftingTerminalMenu.GRID_START).set(new ItemStack(Items.OAK_LOG));
+        menu.quickMoveStack(player, CraftingTerminalMenu.RESULT_SLOT);
+        // Room for 10, so two crafts of 4 fit.
+        helper.assertValueEqual(player.getInventory().countItem(Items.OAK_PLANKS), 62, "planks");
+        helper.assertValueEqual(stored(helper, ItemResource.of(Items.OAK_LOG)), 62L, "logs left");
+        helper.assertItemEntityNotPresent(Items.OAK_PLANKS);
+        helper.succeed();
+    }
+
+    private static void craftingKeepsEmptyBuckets(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        CraftingTerminalMenu menu = openCraftingMenu(helper, player);
+        Item[] cake = {Items.MILK_BUCKET, Items.MILK_BUCKET, Items.MILK_BUCKET, Items.SUGAR, Items.EGG, Items.SUGAR, Items.WHEAT, Items.WHEAT, Items.WHEAT};
+        for (int slot = 0; slot < 9; slot++) {
+            menu.getSlot(CraftingTerminalMenu.GRID_START + slot).set(new ItemStack(cake[slot]));
+        }
+        menu.quickMoveStack(player, CraftingTerminalMenu.RESULT_SLOT);
+        helper.assertValueEqual(player.getInventory().countItem(Items.CAKE), 1, "cakes");
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack left = menu.getSlot(CraftingTerminalMenu.GRID_START + slot).getItem();
+            helper.assertTrue(slot < 3 ? left.is(Items.BUCKET) : left.isEmpty(), "slot " + slot + " holds " + left);
+        }
+        helper.succeed();
+    }
+
+    private static void clearingGridStoresItems(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        CraftingTerminalMenu menu = openCraftingMenu(helper, helper.makeMockPlayer(GameType.SURVIVAL));
+        menu.getSlot(CraftingTerminalMenu.GRID_START + 3).set(new ItemStack(Items.COBBLESTONE, 12));
+        menu.getSlot(CraftingTerminalMenu.GRID_START + 8).set(new ItemStack(Items.OAK_LOG, 2));
+        menu.handleClick(TerminalClickPayload.Action.CLEAR_GRID, null);
+        helper.assertValueEqual(stored(helper, ItemResource.of(Items.COBBLESTONE)), 150L, "stored cobblestone");
+        helper.assertValueEqual(stored(helper, ItemResource.of(Items.OAK_LOG)), 2L, "stored logs");
+        helper.assertTrue(menu.slots.subList(CraftingTerminalMenu.RESULT_SLOT, menu.slots.size()).stream().noneMatch(Slot::hasItem), "grid and result should be empty");
+        helper.succeed();
+    }
+
+    private static void gridPlanChoosesWell(GameTestHelper helper) {
+        ItemResource oak = ItemResource.of(Items.OAK_PLANKS);
+        ItemResource birch = ItemResource.of(Items.BIRCH_PLANKS);
+        // Uses one kind of plank throughout: the most plentiful.
+        GridPlan table = GridPlan.of(Collections.nCopies(4, List.of(oak, birch)), Map.of(oak, 5L, birch, 9L));
+        helper.assertValueEqual(table, new GridPlan(Collections.nCopies(4, Optional.of(birch)), List.of(), 2), "crafting table");
+        // The first slot must leave the oak for the second, which accepts nothing else.
+        GridPlan picky = GridPlan.of(List.of(List.of(oak, birch), List.of(oak)), Map.of(oak, 1L, birch, 1L));
+        helper.assertValueEqual(picky.slots(), List.of(Optional.of(birch), Optional.of(oak)), "picky slot");
+        GridPlan missing = GridPlan.of(List.of(List.of(oak), List.of(), List.of(oak)), Map.of(oak, 1L));
+        helper.assertValueEqual(missing.missing(), List.of(2), "missing slots");
+        // Never more than one stack in a slot.
+        helper.assertValueEqual(GridPlan.of(List.of(List.of(oak)), Map.of(oak, 5000L)).sets(), 64, "sets");
+        helper.succeed();
+    }
+
+    private static void fillGridFromNetworkAndInventory(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        player.getInventory().setItem(20, new ItemStack(Items.STICK, 3));
+        CraftingTerminalMenu menu = openCraftingMenu(helper, player);
+        // Left over from an earlier recipe: goes back to storage.
+        menu.getSlot(CraftingTerminalMenu.GRID_START + 8).set(new ItemStack(Items.DIRT, 5));
+        List<ItemResource> cobble = List.of(ItemResource.of(Items.COBBLESTONE));
+        List<ItemResource> stick = List.of(ItemResource.of(Items.STICK));
+        menu.fillGrid(List.of(cobble, cobble, cobble, List.of(), stick, List.of(), List.of(), stick, List.of()), false);
+        expectStack(helper, menu.getSlot(CraftingTerminalMenu.RESULT_SLOT).getItem(), Items.STONE_PICKAXE, 1);
+        helper.assertTrue(menu.getSlot(CraftingTerminalMenu.GRID_START + 8).getItem().isEmpty(), "old item should be gone");
+        helper.assertValueEqual(stored(helper, ItemResource.of(Items.DIRT)), 5L, "stored dirt");
+        helper.assertValueEqual(stored(helper, cobble.getFirst()), 135L, "stored cobblestone");
+        helper.assertValueEqual(player.getInventory().countItem(Items.STICK), 1, "sticks left");
+        helper.succeed();
+    }
+
+    private static void fillGridMax(GameTestHelper helper) {
+        fillTwoContainers(helper);
+        CraftingTerminalMenu menu = openCraftingMenu(helper, helper.makeMockPlayer(GameType.SURVIVAL));
+        List<ItemResource> cobble = List.of(ItemResource.of(Items.COBBLESTONE));
+        List<List<ItemResource>> furnace = new ArrayList<>(Collections.nCopies(9, cobble));
+        furnace.set(4, List.of());
+        menu.fillGrid(furnace, true);
+        // 138 cobblestone make 17 furnaces with 2 to spare.
+        expectStack(helper, menu.getSlot(CraftingTerminalMenu.GRID_START).getItem(), Items.COBBLESTONE, 17);
+        helper.assertValueEqual(stored(helper, cobble.getFirst()), 2L, "stored cobblestone");
+        // Filling again must count what is already in the grid.
+        menu.fillGrid(furnace, false);
+        expectStack(helper, menu.getSlot(CraftingTerminalMenu.GRID_START).getItem(), Items.COBBLESTONE, 1);
+        helper.assertValueEqual(stored(helper, cobble.getFirst()), 130L, "stored cobblestone after one set");
+        helper.succeed();
+    }
+
+    private static void fillGridKeepsItemsWhenFull(GameTestHelper helper) {
+        cableLine(helper, 1);
+        attach(helper, new BlockPos(2, 1, 4), Direction.NORTH, Blocks.BARREL);
+        Container barrel = container(helper, new BlockPos(2, 1, 2));
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        for (int slot = 0; slot < 36; slot++) {
+            if (slot < 27) {
+                barrel.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+            }
+            player.getInventory().setItem(slot, new ItemStack(Items.STONE, 64));
+        }
+        CraftingTerminalMenu menu = openCraftingMenu(helper, player);
+        menu.getSlot(CraftingTerminalMenu.GRID_START).set(new ItemStack(Items.DIAMOND, 3));
+        menu.fillGrid(List.of(List.of(), List.of(ItemResource.of(Items.COBBLESTONE))), false);
+        // Nowhere to put the diamonds, so nothing changes.
+        expectStack(helper, menu.getSlot(CraftingTerminalMenu.GRID_START).getItem(), Items.DIAMOND, 3);
+        helper.assertValueEqual(stored(helper, ItemResource.of(Items.COBBLESTONE)), 27L * 64, "stored cobblestone");
+        // With room for them in the inventory, it goes ahead.
+        player.getInventory().setItem(0, ItemStack.EMPTY);
+        menu.fillGrid(List.of(List.of(), List.of(ItemResource.of(Items.COBBLESTONE))), false);
+        helper.assertValueEqual(player.getInventory().countItem(Items.DIAMOND), 3, "diamonds");
+        expectStack(helper, menu.getSlot(CraftingTerminalMenu.GRID_START + 1).getItem(), Items.COBBLESTONE, 1);
+        helper.succeed();
+    }
+
+    private static CraftingTerminalMenu openCraftingMenu(GameTestHelper helper, Player player) {
+        return new CraftingTerminalMenu(1, player.getInventory(), ContainerLevelAccess.create(helper.getLevel(), helper.absolutePos(TERMINAL)));
     }
 
     private static TerminalMenu openMenu(GameTestHelper helper, Player player) {

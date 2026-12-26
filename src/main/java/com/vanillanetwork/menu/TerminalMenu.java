@@ -11,9 +11,11 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jspecify.annotations.Nullable;
@@ -25,10 +27,12 @@ import org.jspecify.annotations.Nullable;
 public class TerminalMenu extends AbstractContainerMenu {
     public static final int COLUMNS = 9;
     public static final int ROWS = 6;
+    /** The player's own slots come first; subclasses add theirs after. */
+    protected static final int PLAYER_SLOTS = 36;
     private static final int REFRESH_TICKS = 10;
 
-    private final Player player;
-    private final ContainerLevelAccess access;
+    protected final Player player;
+    protected final ContainerLevelAccess access;
     private int ticksUntilRefresh;
     private @Nullable TerminalContentsPayload contents;
 
@@ -38,10 +42,19 @@ public class TerminalMenu extends AbstractContainerMenu {
     }
 
     public TerminalMenu(int containerId, Inventory inventory, ContainerLevelAccess access) {
-        super(ModMenus.TERMINAL.get(), containerId);
+        this(ModMenus.TERMINAL.get(), containerId, inventory, access);
+    }
+
+    protected TerminalMenu(MenuType<?> type, int containerId, Inventory inventory, ContainerLevelAccess access) {
+        super(type, containerId);
         this.player = inventory.player;
         this.access = access;
         this.addStandardInventorySlots(inventory, 8, 140);
+    }
+
+    /** The block that must still be there for the screen to stay open. */
+    protected Block block() {
+        return ModBlocks.TERMINAL.get();
     }
 
     /** The latest contents, or null if the server has not sent any yet. */
@@ -86,11 +99,15 @@ public class TerminalMenu extends AbstractContainerMenu {
                 case TAKE_TO_INVENTORY -> this.takeToInventory(level, network, item);
                 case PUT_ALL -> store(level, network, this.getCarried(), this.getCarried().getCount());
                 case PUT_ONE -> store(level, network, this.getCarried(), 1);
+                case CLEAR_GRID -> this.clearGrid(level, network);
             }
         });
         this.refreshSoon();
         this.broadcastChanges();
     }
+
+    /** Stores whatever is in the crafting grid. A plain terminal has none. */
+    protected void clearGrid(Level level, StorageNetwork network) {}
 
     private void takeToCursor(Level level, StorageNetwork network, @Nullable ItemResource item, boolean half) {
         if (item == null || item.isEmpty() || !this.getCarried().isEmpty()) {
@@ -118,16 +135,17 @@ public class TerminalMenu extends AbstractContainerMenu {
         int taken = network.extract(level, item, amount);
         if (taken > 0) {
             ItemStack stack = item.toStack(taken);
-            this.moveItemStackTo(stack, 0, this.slots.size(), true);
+            this.moveItemStackTo(stack, 0, PLAYER_SLOTS, true);
             if (!stack.isEmpty()) {
                 this.player.drop(stack, false, Prediction.SERVER_ONLY);
             }
         }
     }
 
-    private int roomFor(ItemResource item) {
+    /** How many more of an item the player's inventory can hold. */
+    protected int roomFor(ItemResource item) {
         int room = 0;
-        for (Slot slot : this.slots) {
+        for (Slot slot : this.slots.subList(0, PLAYER_SLOTS)) {
             ItemStack stack = slot.getItem();
             if (stack.isEmpty()) {
                 room += item.getMaxStackSize();
@@ -139,17 +157,17 @@ public class TerminalMenu extends AbstractContainerMenu {
     }
 
     /** Moves up to {@code amount} from the stack into the network, shrinking the stack by what was stored. */
-    private static void store(Level level, StorageNetwork network, ItemStack stack, int amount) {
+    protected static void store(Level level, StorageNetwork network, ItemStack stack, int amount) {
         if (!stack.isEmpty()) {
             stack.shrink(network.insert(level, ItemResource.of(stack), Math.min(amount, stack.getCount())));
         }
     }
 
-    private void refreshSoon() {
+    protected void refreshSoon() {
         this.ticksUntilRefresh = 0;
     }
 
-    /** Shift-click in the player's inventory stores the stack. The client waits for the server's answer. */
+    /** Shift-click stores the stack in the network. The client waits for the server's answer. */
     @Override
     public ItemStack quickMoveStack(Player player, int slotIndex) {
         Slot slot = this.slots.get(slotIndex);
@@ -167,6 +185,6 @@ public class TerminalMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(this.access, player, ModBlocks.TERMINAL.get());
+        return stillValid(this.access, player, this.block());
     }
 }

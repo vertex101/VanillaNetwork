@@ -2,6 +2,7 @@ package com.vanillanetwork.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.vanillanetwork.VanillaNetwork;
+import com.vanillanetwork.menu.CraftingTerminalMenu;
 import com.vanillanetwork.menu.TerminalClickPayload;
 import com.vanillanetwork.menu.TerminalContentsPayload;
 import com.vanillanetwork.menu.TerminalMenu;
@@ -31,8 +32,10 @@ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jspecify.annotations.Nullable;
 
-public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
+/** Screen for both terminals. The crafting terminal adds a panel to the right of the inventory. */
+public class TerminalScreen<T extends TerminalMenu> extends AbstractContainerScreen<T> {
     private static final Identifier BACKGROUND = Identifier.fromNamespaceAndPath(VanillaNetwork.MOD_ID, "textures/gui/container/terminal.png");
+    private static final Identifier CRAFTING_PANEL = Identifier.fromNamespaceAndPath(VanillaNetwork.MOD_ID, "textures/gui/container/crafting_panel.png");
     private static final Identifier SCROLLER = Identifier.withDefaultNamespace("container/creative_inventory/scroller");
     private static final Identifier SCROLLER_DISABLED = Identifier.withDefaultNamespace("container/creative_inventory/scroller_disabled");
     private static final Identifier HIGHLIGHT_BACK = Identifier.withDefaultNamespace("container/slot_highlight_back");
@@ -43,9 +46,16 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     private static final int GRID_Y = 18;
     private static final int GRID_WIDTH = TerminalMenu.COLUMNS * SLOT;
     private static final int GRID_HEIGHT = TerminalMenu.ROWS * SLOT;
+    private static final int MAIN_WIDTH = 195;
+    private static final int MAIN_HEIGHT = 222;
+    private static final int PANEL_WIDTH = 73;
+    private static final int PANEL_HEIGHT = 110;
+    private static final int PANEL_Y = MAIN_HEIGHT - PANEL_HEIGHT;
     private static final int SCROLLBAR_X = 175;
     private static final int SCROLLER_WIDTH = 12;
     private static final int SCROLLER_HEIGHT = 15;
+    /** Leaves a gap between the counts of neighbouring slots. */
+    private static final int MAX_COUNT_WIDTH = 16;
     private static final int LABEL_COLOR = 0xFF404040;
 
     private record Entry(StoredItem item, ItemStack icon, String name, String modId) {
@@ -56,6 +66,7 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
     }
 
+    private final boolean crafting;
     private @Nullable TerminalContentsPayload shownContents;
     private List<Entry> allEntries = List.of();
     /** What the grid shows: the entries that match the search, in order. */
@@ -66,8 +77,9 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     private boolean scrolling;
     private boolean ignoreNextRelease;
 
-    public TerminalScreen(TerminalMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, 195, 222);
+    public TerminalScreen(T menu, Inventory inventory, Component title) {
+        super(menu, inventory, title, menu instanceof CraftingTerminalMenu ? MAIN_WIDTH + PANEL_WIDTH : MAIN_WIDTH, MAIN_HEIGHT);
+        this.crafting = menu instanceof CraftingTerminalMenu;
     }
 
     @Override
@@ -91,13 +103,23 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         this.sortButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.toggleSortOrder())
                 .bounds(this.leftPos + SCROLLBAR_X - 1, this.topPos + 3, 14, 13).build());
         this.updateSortButton();
+
+        if (this.crafting) {
+            this.addRenderableWidget(Button.builder(Component.literal("x"), button -> this.send(TerminalClickPayload.Action.CLEAR_GRID, Optional.empty()))
+                    .tooltip(Tooltip.create(Component.translatable("container.vanillanetwork.crafting_terminal.clear")))
+                    .bounds(this.leftPos + 204, this.topPos + 196, 13, 13).build());
+        }
     }
 
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
         super.extractBackground(graphics, mouseX, mouseY, a);
         this.updateEntries();
-        graphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);
+        graphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND, this.leftPos, this.topPos, 0.0F, 0.0F, MAIN_WIDTH, MAIN_HEIGHT, 256, 256);
+        if (this.crafting) {
+            graphics.blit(RenderPipelines.GUI_TEXTURED, CRAFTING_PANEL, this.leftPos + MAIN_WIDTH, this.topPos + PANEL_Y, 0.0F, 0.0F,
+                    PANEL_WIDTH, PANEL_HEIGHT, 128, 128);
+        }
 
         int maxRow = this.maxFirstRow();
         int scrollerY = maxRow == 0 ? 0 : (GRID_HEIGHT - 2 - SCROLLER_HEIGHT) * this.firstRow / maxRow;
@@ -129,11 +151,10 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         graphics.item(entry.icon(), x, y);
         String count = entry.item().count() == 1 ? "" : StoredItem.shorten(entry.item().count());
         int width = this.font.width(count);
-        if (width <= SLOT) {
+        if (width <= MAX_COUNT_WIDTH) {
             graphics.itemDecorations(this.font, entry.icon(), x, y, count);
         } else {
-            // Too wide for the slot. Half size keeps the pixel font sharp.
-            float scale = 0.5F;
+            float scale = this.countScale(width);
             graphics.itemDecorations(this.font, entry.icon(), x, y, "");
             graphics.pose().pushMatrix();
             graphics.pose().translate(x + 17 - width * scale, y + 17 - 8 * scale);
@@ -144,6 +165,21 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         if (hovered) {
             graphics.blitSprite(RenderPipelines.GUI_TEXTURED, HIGHLIGHT_FRONT, x - 4, y - 4, 24, 24);
         }
+    }
+
+    /**
+     * Size for a count that is too wide for its slot: the largest that fits while each pixel of the font
+     * still covers a whole number of screen pixels, which keeps it sharp.
+     */
+    private float countScale(int width) {
+        int guiScale = this.minecraft.getWindow().getGuiScale();
+        for (int pixels = guiScale - 1; pixels > 0; pixels--) {
+            float scale = (float) pixels / guiScale;
+            if (width * scale <= MAX_COUNT_WIDTH) {
+                return scale;
+            }
+        }
+        return 0.5F;
     }
 
     @Override
@@ -229,6 +265,33 @@ public class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         int y = Mth.floor(mouseY) - this.topPos - GRID_Y + 1;
         int index = (this.firstRow + y / SLOT) * TerminalMenu.COLUMNS + x / SLOT;
         return index < this.entries.size() ? index : -1;
+    }
+
+    /** An item in the list and where its icon is on the screen. */
+    public record ShownItem(ItemStack stack, int x, int y) {}
+
+    /** The network item at this position, if any. */
+    public Optional<ShownItem> itemAt(double mouseX, double mouseY) {
+        int index = this.hoveredEntry(mouseX, mouseY);
+        if (index < 0) {
+            return Optional.empty();
+        }
+        int cell = index - this.firstRow * TerminalMenu.COLUMNS;
+        return Optional.of(new ShownItem(this.entries.get(index).icon(),
+                this.leftPos + GRID_X + cell % TerminalMenu.COLUMNS * SLOT, this.topPos + GRID_Y + cell / TerminalMenu.COLUMNS * SLOT));
+    }
+
+    /** Tells other mods not to react to keys while the player is typing. */
+    @Override
+    public boolean isInputCaptured() {
+        return super.isInputCaptured() || this.searchBox.capturesInput();
+    }
+
+    /** The empty area above the crafting panel is outside the screen, so clicking there drops the held item. */
+    @Override
+    protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top) {
+        return super.hasClickedOutside(mouseX, mouseY, left, top)
+                || this.crafting && mouseX >= left + MAIN_WIDTH && mouseY < top + PANEL_Y;
     }
 
     /** While typing, letters must not trigger shortcuts such as closing the screen. */

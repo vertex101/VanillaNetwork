@@ -1,6 +1,7 @@
 package com.vanillanetwork.client;
 
 import com.vanillanetwork.VanillaNetwork;
+import com.vanillanetwork.menu.CraftingTerminalMenu;
 import com.vanillanetwork.menu.TerminalContentsPayload;
 import com.vanillanetwork.menu.TerminalMenu;
 import com.vanillanetwork.registry.ModMenus;
@@ -22,7 +23,8 @@ public final class VanillaNetworkClient {
 
     @SubscribeEvent
     static void registerScreens(RegisterMenuScreensEvent event) {
-        event.register(ModMenus.TERMINAL.get(), TerminalScreen::new);
+        event.register(ModMenus.TERMINAL.get(), TerminalScreen<TerminalMenu>::new);
+        event.register(ModMenus.CRAFTING_TERMINAL.get(), TerminalScreen<CraftingTerminalMenu>::new);
     }
 
     @SubscribeEvent

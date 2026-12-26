@@ -16,5 +16,8 @@
   "container.vanillanetwork.terminal.sort.amount.tooltip": "Sorted by amount",
   "vanillanetwork.configuration.sortOrder": "Terminal sort order",
   "item.vanillanetwork.binder_mix": "Binder Mix",
-  "item.vanillanetwork.binder": "Binder"
+  "item.vanillanetwork.binder": "Binder",
+  "block.vanillanetwork.crafting_terminal": "Crafting Terminal",
+  "container.vanillanetwork.crafting_terminal": "Crafting Terminal",
+  "container.vanillanetwork.crafting_terminal.clear": "Store everything in the grid"
 }

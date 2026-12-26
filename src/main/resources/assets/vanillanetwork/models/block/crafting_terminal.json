@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable_with_bottom",
+  "textures": {
+    "front": "vanillanetwork:block/terminal_front",
+    "side": "vanillanetwork:block/terminal_side",
+    "top": "vanillanetwork:block/crafting_terminal_top",
+    "bottom": "vanillanetwork:block/terminal_top"
+  }
+}

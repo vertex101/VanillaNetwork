@@ -1,5 +1,6 @@
 {
   "values": [
-    "vanillanetwork:terminal"
+    "vanillanetwork:terminal",
+    "vanillanetwork:crafting_terminal"
   ]
 }
