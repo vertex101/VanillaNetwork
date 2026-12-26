@@ -5,6 +5,7 @@ Early-game, vanilla-friendly storage networks for NeoForge (Minecraft 26.3). Ite
 - `gradlew runClient`: start the game with the mod
 - `gradlew runGameTestServer`: run the in-game tests
 - `gradlew runVisualCheck`: build a sample network and save screenshots to `run/visual/screenshots`
+- `gradlew runGallery`: build a storage room and save pictures for the store pages to `run/gallery/screenshots`
 - `gradlew build`: build the jar into `build/libs`
 
 ## Roadmap

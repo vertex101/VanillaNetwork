@@ -1,0 +1,22 @@
+# Changelog
+
+## 0.1.2 (2026-12-26)
+
+- The Crafting Terminal now has its own front with a crafting grid, so you can tell it apart from the Network Terminal.
+
+## 0.1.1 (2026-12-26)
+
+- Vanilla Network is now licensed under MIT, so you're free to use it in modpacks.
+- No gameplay changes. Worlds from 0.1.0 work as they are.
+
+## 0.1.0 (2026-12-26)
+
+First release, for Minecraft 26.3 on NeoForge.
+
+- **Network Connector:** links a chest, barrel or other container to the network. It's a flat panel that shares its block with the cable.
+- **Network Cable:** joins connectors and terminals, up to 64 blocks from the terminal.
+- **Network Terminal:** shows everything in the linked containers. Take items out, put them in, search by name or mod, and sort by name or amount.
+- **Crafting Terminal:** a terminal with a crafting grid that refills itself from the network.
+- **Connector filters:** choose what the network may store in each container, and set which ones fill first.
+- **Binder Mix and Binder:** made from clay, gravel, sand and dirt, and used to craft cable.
+- **JEI support (optional):** fill the crafting grid from a recipe with the + button.
