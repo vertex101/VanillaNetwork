@@ -96,8 +96,8 @@ public final class GalleryShots {
             case 192 -> onServer(minecraft, GalleryShots::fillGrid);
             case 212 -> shoot(minecraft, "crafting_terminal");
             case 213 -> minecraft.gui.screen().onClose();
-            case 220 -> onServer(minecraft, player -> player.openMenu(
-                    (ConnectorBlockEntity) player.level().getBlockEntity(origin.offset(3, 1, 7))));
+            case 220 -> onServer(minecraft, player ->
+                    ((ConnectorBlockEntity) player.level().getBlockEntity(origin.offset(3, 1, 7))).open(player, Direction.EAST));
             case 225 -> onServer(minecraft, GalleryShots::setFilter);
             case 245 -> shoot(minecraft, "connector_filter");
             case 250 -> minecraft.stop();
@@ -143,7 +143,7 @@ public final class GalleryShots {
 
         // Shelves: columns of containers, each with a column of connectors beside it, joined along the top.
         List<Container> containers = new ArrayList<>();
-        BlockState connector = ModBlocks.CONNECTOR.get().defaultBlockState();
+        ConnectorBlock connector = ModBlocks.CONNECTOR.get();
         for (int side : new int[] {-1, 1}) {
             Direction outward = side < 0 ? Direction.WEST : Direction.EAST;
             for (int column : new int[] {4, 6}) {
@@ -155,7 +155,7 @@ public final class GalleryShots {
                     containers.add((Container) level.getBlockEntity(pos));
                     BlockPos panel = pos.relative(outward.getOpposite());
                     // A connector faces away from its container.
-                    level.setBlockAndUpdate(panel, connector.setValue(ConnectorBlock.FACING, outward.getOpposite()));
+                    level.setBlockAndUpdate(panel, connector.attachedTo(outward));
                     network.add(panel);
                 }
             }

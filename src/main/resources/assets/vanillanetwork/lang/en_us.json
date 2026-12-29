@@ -2,6 +2,7 @@
   "itemGroup.vanillanetwork": "Vanilla Network",
   "block.vanillanetwork.cable": "Network Cable",
   "block.vanillanetwork.connector": "Network Connector",
+  "block.vanillanetwork.connectors": "Network Connector",
   "block.vanillanetwork.terminal": "Network Terminal",
   "container.vanillanetwork.terminal": "Network Terminal",
   "container.vanillanetwork.terminal.containers": "Linked: %s",

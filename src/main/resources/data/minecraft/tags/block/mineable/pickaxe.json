@@ -1,6 +1,7 @@
 {
   "values": [
     "vanillanetwork:cable",
-    "vanillanetwork:connector"
+    "vanillanetwork:connector",
+    "vanillanetwork:connectors"
   ]
 }

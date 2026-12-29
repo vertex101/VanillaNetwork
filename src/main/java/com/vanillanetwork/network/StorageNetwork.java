@@ -1,7 +1,7 @@
 package com.vanillanetwork.network;
 
-import com.vanillanetwork.block.ConnectorBlock;
 import com.vanillanetwork.block.entity.ConnectorBlockEntity;
+import com.vanillanetwork.block.entity.ConnectorSettings;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -60,9 +60,10 @@ public record StorageNetwork(List<Container> containers) {
             BlockPos pos = step.pos();
             BlockState state = level.getBlockState(pos);
 
-            if (state.getBlock() instanceof ConnectorBlock) {
-                Direction side = state.getValue(ConnectorBlock.FACING);
-                addContainer(level, pos, side, seenContainers, containers);
+            if (state.getBlock() instanceof NetworkNode node) {
+                for (Direction side : node.connectorSides(state)) {
+                    addContainer(level, pos, side.getOpposite(), seenContainers, containers);
+                }
             }
 
             if (step.distance() >= maxRange) {
@@ -122,9 +123,11 @@ public record StorageNetwork(List<Container> containers) {
         List<Target> targets = new ArrayList<>();
         for (Container container : this.containers) {
             ResourceHandler<ItemResource> handler = handler(level, container);
-            if (handler != null && level.getBlockEntity(container.connector()) instanceof ConnectorBlockEntity connector
-                    && connector.mayStore(resource)) {
-                targets.add(new Target(handler, connector.priority(), connector.isMeantFor(resource), contains(handler, resource)));
+            if (handler != null && level.getBlockEntity(container.connector()) instanceof ConnectorBlockEntity connector) {
+                ConnectorSettings settings = connector.settings(container.side().getOpposite());
+                if (settings.mayStore(resource)) {
+                    targets.add(new Target(handler, settings.priority(), settings.isMeantFor(resource), contains(handler, resource)));
+                }
             }
         }
         // The sort keeps equally good containers in order of distance.

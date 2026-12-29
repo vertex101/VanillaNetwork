@@ -18,7 +18,7 @@ Put a connector on each chest or barrel, join them with cable, and open a termin
 1. Mix a clay ball, gravel, sand and dirt to make 4 **Binder Mix**, then smelt it into **Binder**.
 2. Craft some **Network Cable**, **Network Connectors** and a **Network Terminal**.
 3. Place a connector on each chest or barrel you want to link.
-4. Run cable from the connectors to the terminal. A connector and a cable fit in the same block, so it all stays compact.
+4. Run cable from the connectors to the terminal. One block has room for a cable and a connector on each side, so a single cable can link several chests.
 5. Right-click the terminal.
 
 ## Recipes
@@ -44,6 +44,7 @@ Filters never hide items or stop you taking them out.
 - Only containers in loaded chunks are shown.
 - Networks that touch become one network.
 - Breaking a connector clears its filter.
+- To remove one connector from a shared block, break its panel. Breaking the cable in the middle removes everything in that block.
 - Containers from other mods should work if they support NeoForge's standard item storage. If one doesn't, please report it.
 
 ## Requirements

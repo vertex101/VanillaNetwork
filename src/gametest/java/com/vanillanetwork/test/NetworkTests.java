@@ -3,8 +3,11 @@ package com.vanillanetwork.test;
 import com.vanillanetwork.VanillaNetwork;
 import com.vanillanetwork.block.CableBlock;
 import com.vanillanetwork.block.ConnectorBlock;
+import com.vanillanetwork.block.ConnectorSide;
+import com.vanillanetwork.block.LegacyConnectorBlock;
 import com.vanillanetwork.block.TerminalBlock;
 import com.vanillanetwork.block.entity.ConnectorBlockEntity;
+import com.vanillanetwork.block.entity.ConnectorSettings;
 import com.vanillanetwork.client.ItemSearch;
 import com.vanillanetwork.menu.ConnectorMenu;
 import com.vanillanetwork.menu.CraftingTerminalMenu;
@@ -33,6 +36,8 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.FunctionGameTestInstance;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -107,6 +112,12 @@ public final class NetworkTests {
         TESTS.put("filter_copies_items_only", NetworkTests::filterCopiesItemsOnly);
         TESTS.put("filter_is_saved", NetworkTests::filterIsSaved);
         TESTS.put("building_onto_connector", NetworkTests::buildingOntoConnector);
+        TESTS.put("connectors_share_a_cable", NetworkTests::connectorsShareACable);
+        TESTS.put("connector_added_by_clicking_cable", NetworkTests::connectorAddedByClickingCable);
+        TESTS.put("connectors_have_own_filters", NetworkTests::connectorsHaveOwnFilters);
+        TESTS.put("breaking_one_connector", NetworkTests::breakingOneConnector);
+        TESTS.put("all_connectors_drop", NetworkTests::allConnectorsDrop);
+        TESTS.put("old_connectors_convert", NetworkTests::oldConnectorsConvert);
         TESTS.put("blocks_drop_themselves", NetworkTests::blocksDropThemselves);
     }
 
@@ -193,7 +204,7 @@ public final class NetworkTests {
         helper.setBlock(cable.above(), Blocks.CHEST);
         attach(helper, cable, Direction.NORTH, Blocks.CHEST);
         // The panel side of a connector, and the front of a terminal, must not link.
-        helper.setBlock(cable.south(), ModBlocks.CONNECTOR.get().defaultBlockState().setValue(ConnectorBlock.FACING, Direction.SOUTH));
+        helper.setBlock(cable.south(), ModBlocks.CONNECTOR.get().attachedTo(Direction.NORTH));
         helper.setBlock(cable.west(), ModBlocks.TERMINAL.get().defaultBlockState().setValue(TerminalBlock.FACING, Direction.EAST));
         helper.assertBlockProperty(cable, CableBlock.EAST, true);
         helper.assertBlockProperty(cable, CableBlock.NORTH, true);
@@ -208,19 +219,19 @@ public final class NetworkTests {
     private static void connectorSharesBlockWithCable(GameTestHelper helper) {
         BlockPos connector = new BlockPos(4, 4, 4);
         helper.setBlock(connector.north(), Blocks.CHEST);
-        helper.setBlock(connector, ModBlocks.CONNECTOR.get().defaultBlockState().setValue(ConnectorBlock.FACING, Direction.SOUTH));
+        helper.setBlock(connector, ModBlocks.CONNECTOR.get().attachedTo(Direction.NORTH));
         // Alone, it is a panel two pixels thick against the chest.
         BlockPos pos = helper.absolutePos(connector);
         helper.assertValueEqual(helper.getLevel().getBlockState(pos).getShape(helper.getLevel(), pos).bounds().getZsize(), 0.125, "panel thickness");
         for (Direction side : Direction.values()) {
             if (side != Direction.NORTH) {
                 helper.setBlock(connector.relative(side), ModBlocks.CABLE.get());
-                helper.assertBlockProperty(connector, ConnectorBlock.PROPERTY_BY_DIRECTION.get(side), true);
+                helper.assertBlockProperty(connector, ConnectorBlock.SIDES.get(side), ConnectorSide.CABLE);
                 helper.assertBlockProperty(connector.relative(side), CableBlock.PROPERTY_BY_DIRECTION.get(side.getOpposite()), true);
             }
         }
         helper.setBlock(connector.north(), ModBlocks.CABLE.get());
-        helper.assertBlockProperty(connector, ConnectorBlock.NORTH, false);
+        helper.assertBlockProperty(connector, ConnectorBlock.SIDES.get(Direction.NORTH), ConnectorSide.CONNECTOR);
         helper.succeed();
     }
 
@@ -228,7 +239,7 @@ public final class NetworkTests {
     private static void neighbouringConnectorsLink(GameTestHelper helper) {
         cableLine(helper, 0);
         for (int x = 1; x <= 3; x++) {
-            helper.setBlock(TERMINAL.east(x), ModBlocks.CONNECTOR.get().defaultBlockState().setValue(ConnectorBlock.FACING, Direction.SOUTH));
+            helper.setBlock(TERMINAL.east(x), ModBlocks.CONNECTOR.get().attachedTo(Direction.NORTH));
             helper.setBlock(TERMINAL.east(x).north(), Blocks.BARREL);
         }
         expect(helper, 3);
@@ -244,7 +255,7 @@ public final class NetworkTests {
             BlockPos clicked = helper.absolutePos(chest);
             player.getMainHandItem().useOn(new UseOnContext(player, InteractionHand.MAIN_HAND,
                     new BlockHitResult(Vec3.atCenterOf(clicked).relative(face, 0.5), face, clicked, false)));
-            helper.assertBlockProperty(chest.relative(face), ConnectorBlock.FACING, face);
+            helper.assertBlockProperty(chest.relative(face), ConnectorBlock.SIDES.get(face.getOpposite()), ConnectorSide.CONNECTOR);
         }
         helper.succeed();
     }
@@ -535,7 +546,7 @@ public final class NetworkTests {
         ConnectorMenu barrel = connectorMenu(helper, BARREL_CONNECTOR);
         // One click, since the barrel lists nothing.
         barrel.clickMenuButton(null, ConnectorMenu.BUTTON_MODE);
-        helper.assertValueEqual(barrel.mode(), ConnectorBlockEntity.Mode.NOTHING, "barrel mode");
+        helper.assertValueEqual(barrel.mode(), ConnectorSettings.Mode.NOTHING, "barrel mode");
         list(chest, Items.DIAMOND);
         StorageNetwork network = StorageNetwork.scan(helper.getLevel(), helper.absolutePos(TERMINAL));
         ItemResource dirt = ItemResource.of(Items.DIRT);
@@ -624,9 +635,9 @@ public final class NetworkTests {
         var saved = helper.getLevel().getBlockEntity(pos).saveWithFullMetadata(registries);
         var loaded = (ConnectorBlockEntity) BlockEntity.loadStatic(pos, helper.getLevel().getBlockState(pos), saved, registries);
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
-        ConnectorMenu reopened = (ConnectorMenu) loaded.createMenu(1, player.getInventory(), player);
+        ConnectorMenu reopened = loaded.settings(Direction.NORTH).createMenu(1, player.getInventory());
         expectStack(helper, reopened.getSlot(6).getItem(), Items.EMERALD, 1);
-        helper.assertValueEqual(reopened.mode(), ConnectorBlockEntity.Mode.EXCEPT, "saved mode");
+        helper.assertValueEqual(reopened.mode(), ConnectorSettings.Mode.EXCEPT, "saved mode");
         helper.assertValueEqual(reopened.priority(), 1, "saved priority");
         helper.succeed();
     }
@@ -634,7 +645,7 @@ public final class NetworkTests {
     /** Clicking a connector with a cable places it instead of opening the settings. */
     private static void buildingOntoConnector(GameTestHelper helper) {
         BlockPos connector = new BlockPos(4, 2, 4);
-        helper.setBlock(connector, ModBlocks.CONNECTOR.get().defaultBlockState().setValue(ConnectorBlock.FACING, Direction.NORTH));
+        helper.setBlock(connector, ModBlocks.CONNECTOR.get().attachedTo(Direction.SOUTH));
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.CABLE.get()));
         BlockPos pos = helper.absolutePos(connector);
@@ -643,8 +654,157 @@ public final class NetworkTests {
         helper.succeed();
     }
 
+    private static final BlockPos HUB = TERMINAL.east();
+
+    /** A cable next to the terminal with barrels on three sides, joined by clicking each barrel with a connector. */
+    private static Player buildHub(GameTestHelper helper) {
+        cableLine(helper, 1);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.CONNECTOR.get(), 5));
+        for (Direction side : new Direction[] {Direction.NORTH, Direction.SOUTH, Direction.EAST}) {
+            helper.setBlock(HUB.relative(side), Blocks.BARREL);
+            place(helper, player, HUB.relative(side), side.getOpposite(), 0.5);
+        }
+        return player;
+    }
+
+    /** Uses the held item on a face of a block, or on something inside it at the given distance from its middle. */
+    private static void place(GameTestHelper helper, Player player, BlockPos clicked, Direction face, double distance) {
+        BlockPos pos = helper.absolutePos(clicked);
+        player.getMainHandItem().useOn(new UseOnContext(player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(Vec3.atCenterOf(pos).relative(face, distance), face, pos, false)));
+    }
+
+    private static void connectorsShareACable(GameTestHelper helper) {
+        Player player = buildHub(helper);
+        helper.assertValueEqual(player.getMainHandItem().getCount(), 2, "connectors left");
+        for (Direction side : new Direction[] {Direction.NORTH, Direction.SOUTH, Direction.EAST}) {
+            helper.assertBlockProperty(HUB, ConnectorBlock.SIDES.get(side), ConnectorSide.CONNECTOR);
+        }
+        helper.assertBlockProperty(HUB, ConnectorBlock.SIDES.get(Direction.WEST), ConnectorSide.CABLE);
+        helper.assertBlockProperty(HUB, ConnectorBlock.SIDES.get(Direction.UP), ConnectorSide.NONE);
+        helper.assertBlockProperty(HUB, ConnectorBlock.CABLE, true);
+        expect(helper, 3);
+        // The same side again: nothing to add, and nothing used up.
+        place(helper, player, HUB.north(), Direction.SOUTH, 0.5);
+        helper.assertValueEqual(player.getMainHandItem().getCount(), 2, "connectors after a repeat");
+        // Cable still goes next to it, not into it.
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.CABLE.get()));
+        place(helper, player, HUB, Direction.UP, 0.125);
+        helper.assertBlockPresent(ModBlocks.CABLE.get(), HUB.above());
+        helper.assertBlockProperty(HUB, ConnectorBlock.SIDES.get(Direction.UP), ConnectorSide.CABLE);
+        helper.succeed();
+    }
+
+    private static void connectorAddedByClickingCable(GameTestHelper helper) {
+        cableLine(helper, 1);
+        helper.setBlock(HUB.north(), Blocks.BARREL);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.CONNECTOR.get(), 5));
+        // The top of the cable: the only container is to the north, so that is where the connector goes.
+        place(helper, player, HUB, Direction.UP, 0.125);
+        helper.assertBlockProperty(HUB, ConnectorBlock.SIDES.get(Direction.NORTH), ConnectorSide.CONNECTOR);
+        expect(helper, 1);
+        // No container is left, so the next one goes on the clicked side.
+        place(helper, player, HUB, Direction.UP, 0.125);
+        helper.assertBlockProperty(HUB, ConnectorBlock.SIDES.get(Direction.UP), ConnectorSide.CONNECTOR);
+        helper.assertValueEqual(player.getMainHandItem().getCount(), 3, "connectors left");
+        helper.succeed();
+    }
+
+    private static void connectorsHaveOwnFilters(GameTestHelper helper) {
+        Player player = buildHub(helper);
+        list(connectorMenu(helper, HUB, Direction.NORTH, player), Items.DIAMOND);
+        list(connectorMenu(helper, HUB, Direction.SOUTH, player), Items.DIRT);
+        connectorMenu(helper, HUB, Direction.EAST, player).clickMenuButton(player, ConnectorMenu.BUTTON_MODE);
+        StorageNetwork network = StorageNetwork.scan(helper.getLevel(), helper.absolutePos(TERMINAL));
+        network.insert(helper.getLevel(), ItemResource.of(Items.DIAMOND), 7);
+        network.insert(helper.getLevel(), ItemResource.of(Items.DIRT), 9);
+        helper.assertValueEqual(network.insert(helper.getLevel(), ItemResource.of(Items.STONE), 1), 0, "stone allowed nowhere");
+        helper.assertValueEqual(container(helper, HUB.north()).countItem(Items.DIAMOND), 7, "diamonds in the north");
+        helper.assertValueEqual(container(helper, HUB.south()).countItem(Items.DIRT), 9, "dirt in the south");
+        helper.succeed();
+    }
+
+    /** Makes the player look at a side of the hub from above and break what is there. */
+    private static void breakSide(GameTestHelper helper, Player player, Direction side) {
+        BlockPos pos = helper.absolutePos(HUB);
+        Vec3 target = Vec3.atCenterOf(pos).relative(side, 0.44).add(0.0, 0.3, 0.0);
+        player.snapTo(target.x, target.y + 2.0 - player.getEyeHeight(), target.z, 0.0F, 90.0F);
+        var level = helper.getLevel();
+        var state = level.getBlockState(pos);
+        state.onDestroyedByPlayer(level, pos, player, ItemStack.EMPTY, true, state.getFluidState());
+    }
+
+    private static void breakingOneConnector(GameTestHelper helper) {
+        Player player = buildHub(helper);
+        ConnectorMenu open = connectorMenu(helper, HUB, Direction.NORTH, player);
+        list(open, Items.DIAMOND);
+        list(connectorMenu(helper, HUB, Direction.SOUTH, player), Items.DIRT);
+        breakSide(helper, player, Direction.NORTH);
+        helper.assertBlockProperty(HUB, ConnectorBlock.SIDES.get(Direction.NORTH), ConnectorSide.NONE);
+        helper.assertFalse(open.stillValid(player), "settings of a removed connector should close");
+        expectStack(helper, connectorMenu(helper, HUB, Direction.SOUTH, player).getSlot(0).getItem(), Items.DIRT, 1);
+        expect(helper, 2);
+        helper.assertItemEntityCountIs(ModBlocks.CONNECTOR.asItem(), HUB, 2.0, 1);
+        // Placed again, it starts with an empty filter.
+        place(helper, player, HUB.north(), Direction.SOUTH, 0.5);
+        helper.assertTrue(connectorMenu(helper, HUB, Direction.NORTH, player).isFilterEmpty(), "a new connector should have no filter");
+        // The cable outlasts its connectors.
+        for (Direction side : new Direction[] {Direction.NORTH, Direction.SOUTH, Direction.EAST}) {
+            breakSide(helper, player, side);
+        }
+        helper.assertBlockPresent(ModBlocks.CABLE.get(), HUB);
+        helper.assertBlockProperty(HUB, CableBlock.WEST, true);
+        helper.assertItemEntityCountIs(ModBlocks.CONNECTOR.asItem(), HUB, 2.0, 4);
+        helper.succeed();
+    }
+
+    private static void allConnectorsDrop(GameTestHelper helper) {
+        buildHub(helper);
+        helper.getLevel().destroyBlock(helper.absolutePos(HUB), true);
+        helper.assertItemEntityCountIs(ModBlocks.CONNECTOR.asItem(), HUB, 2.0, 3);
+        helper.assertItemEntityCountIs(ModBlocks.CABLE.asItem(), HUB, 2.0, 1);
+        helper.succeed();
+    }
+
+    /** A connector saved by version 0.1.x must become a new one, with the same links and settings. */
+    private static void oldConnectorsConvert(GameTestHelper helper) {
+        cableLine(helper, 1);
+        BlockPos connector = HUB.north();
+        helper.setBlock(connector.north(), Blocks.BARREL);
+        helper.setBlock(connector, ModBlocks.LEGACY_CONNECTOR.get().defaultBlockState()
+                .setValue(LegacyConnectorBlock.FACING, Direction.SOUTH).setValue(LegacyConnectorBlock.SOUTH, true));
+        BlockPos pos = helper.absolutePos(connector);
+        var level = helper.getLevel();
+        CompoundTag old = level.getBlockEntity(pos).saveWithFullMetadata(level.registryAccess());
+        CompoundTag listed = new CompoundTag();
+        listed.putByte("Slot", (byte) 2);
+        listed.putString("id", "minecraft:emerald");
+        listed.putInt("count", 1);
+        ListTag items = new ListTag();
+        items.add(listed);
+        old.put("Items", items);
+        old.putInt("mode", ConnectorSettings.Mode.EXCEPT.ordinal());
+        old.putInt("priority", 4);
+        level.setBlockEntity(BlockEntity.loadStatic(pos, level.getBlockState(pos), old, level.registryAccess()));
+        // It works even before it is converted.
+        expect(helper, 1);
+        helper.runAfterDelay(5, () -> {
+            helper.assertBlockPresent(ModBlocks.CONNECTOR.get(), connector);
+            helper.assertBlockProperty(connector, ConnectorBlock.SIDES.get(Direction.NORTH), ConnectorSide.CONNECTOR);
+            helper.assertBlockProperty(connector, ConnectorBlock.SIDES.get(Direction.SOUTH), ConnectorSide.CABLE);
+            ConnectorMenu menu = connectorMenu(helper, connector);
+            expectStack(helper, menu.getSlot(2).getItem(), Items.EMERALD, 1);
+            helper.assertValueEqual(menu.mode(), ConnectorSettings.Mode.EXCEPT, "converted mode");
+            helper.assertValueEqual(menu.priority(), 4, "converted priority");
+            expect(helper, 1);
+            helper.succeed();
+        });
+    }
+
     private static void list(ConnectorMenu menu, Item item) {
-        for (int slot = 0; slot < ConnectorBlockEntity.FILTER_SIZE; slot++) {
+        for (int slot = 0; slot < ConnectorSettings.FILTER_SIZE; slot++) {
             if (!menu.getSlot(slot).hasItem()) {
                 menu.getSlot(slot).set(new ItemStack(item));
                 return;
@@ -657,8 +817,14 @@ public final class NetworkTests {
     }
 
     private static ConnectorMenu connectorMenu(GameTestHelper helper, BlockPos connector, Player player) {
+        BlockPos pos = helper.absolutePos(connector);
+        Direction side = ModBlocks.CONNECTOR.get().connectorSides(helper.getLevel().getBlockState(pos)).getFirst();
+        return connectorMenu(helper, connector, side, player);
+    }
+
+    private static ConnectorMenu connectorMenu(GameTestHelper helper, BlockPos connector, Direction side, Player player) {
         var entity = (ConnectorBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(connector));
-        return (ConnectorMenu) entity.createMenu(1, player.getInventory(), player);
+        return entity.settings(side).createMenu(1, player.getInventory());
     }
 
     private static void gridPlanChoosesWell(GameTestHelper helper) {
@@ -786,7 +952,7 @@ public final class NetworkTests {
     private static void attach(GameTestHelper helper, BlockPos cable, Direction direction, Block container) {
         helper.setBlock(cable.relative(direction, 2), container);
         helper.setBlock(cable.relative(direction),
-                ModBlocks.CONNECTOR.get().defaultBlockState().setValue(ConnectorBlock.FACING, direction.getOpposite()));
+                ModBlocks.CONNECTOR.get().attachedTo(direction));
     }
 
     private static void expect(GameTestHelper helper, int containers) {

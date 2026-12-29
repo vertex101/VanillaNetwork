@@ -16,6 +16,12 @@ public class CableBlock extends LinkingBlock {
         return true;
     }
 
+    /** A connector can be added to a cable that is already placed. */
+    @Override
+    protected boolean canBeReplaced(BlockState state, BlockPlaceContext context) {
+        return ConnectorBlock.canAddConnector(context) || super.canBeReplaced(state, context);
+    }
+
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         return this.withLinks(this.defaultBlockState(), context.getLevel(), context.getClickedPos());

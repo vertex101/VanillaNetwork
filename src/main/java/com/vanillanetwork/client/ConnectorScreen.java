@@ -1,8 +1,8 @@
 package com.vanillanetwork.client;
 
 import com.vanillanetwork.VanillaNetwork;
-import com.vanillanetwork.block.entity.ConnectorBlockEntity;
-import com.vanillanetwork.block.entity.ConnectorBlockEntity.Mode;
+import com.vanillanetwork.block.entity.ConnectorSettings;
+import com.vanillanetwork.block.entity.ConnectorSettings.Mode;
 import com.vanillanetwork.menu.ConnectorMenu;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -61,8 +61,8 @@ public class ConnectorScreen extends AbstractContainerScreen<ConnectorMenu> {
             this.modeButton.setMessage(Component.translatable(KEY + "mode." + name));
             this.modeButton.setTooltip(Tooltip.create(Component.translatable(KEY + "mode." + name + ".tooltip")));
         }
-        this.lowerButton.active = this.menu.priority() > -ConnectorBlockEntity.MAX_PRIORITY;
-        this.raiseButton.active = this.menu.priority() < ConnectorBlockEntity.MAX_PRIORITY;
+        this.lowerButton.active = this.menu.priority() > -ConnectorSettings.MAX_PRIORITY;
+        this.raiseButton.active = this.menu.priority() < ConnectorSettings.MAX_PRIORITY;
     }
 
     @Override

@@ -6,6 +6,7 @@ import com.vanillanetwork.VanillaNetwork;
 import com.vanillanetwork.block.ConnectorBlock;
 import com.vanillanetwork.block.TerminalBlock;
 import com.vanillanetwork.block.entity.ConnectorBlockEntity;
+import com.vanillanetwork.block.entity.ConnectorSettings;
 import com.vanillanetwork.menu.ConnectorMenu;
 import com.vanillanetwork.menu.CraftingTerminalMenu;
 import com.vanillanetwork.menu.TerminalMenu;
@@ -30,9 +31,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
@@ -41,6 +44,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModList;
@@ -149,7 +154,7 @@ public final class VisualCheck {
             }
             // Connector settings with real clicks: list the furnace from the hotbar, change the mode, raise the priority.
             case 264 -> minecraft.gui.screen().onClose();
-            case 268 -> onServer(minecraft, player -> player.openMenu((ConnectorBlockEntity) player.level().getBlockEntity(origin.south().east(2))));
+            case 268 -> onServer(minecraft, player -> ((ConnectorBlockEntity) player.level().getBlockEntity(origin.south().east(2))).open(player, Direction.NORTH));
             case 278 -> {
                 click(minecraft, 8, 148, InputConstants.MOD_SHIFT);
                 release(minecraft, 8, 148);
@@ -160,11 +165,22 @@ public final class VisualCheck {
             }
             case 290 -> {
                 ConnectorMenu menu = (ConnectorMenu) minecraft.player.containerMenu;
-                report("connector settings", menu.getSlot(0).getItem().is(Items.FURNACE) && menu.mode() == ConnectorBlockEntity.Mode.EXCEPT
+                report("connector settings", menu.getSlot(0).getItem().is(Items.FURNACE) && menu.mode() == ConnectorSettings.Mode.EXCEPT
                         && menu.priority() == 1 && minecraft.player.getInventory().getItem(0).is(Items.FURNACE));
                 shoot(minecraft, "9_connector");
             }
-            case 294 -> minecraft.stop();
+            // Several connectors around one cable, added by clicking the containers, then one of them broken again.
+            case 294 -> minecraft.gui.screen().onClose();
+            case 296 -> onServer(minecraft, VisualCheck::buildHub);
+            case 312 -> shoot(minecraft, "10_hub");
+            case 313 -> minecraft.gameMode.destroyBlock(((BlockHitResult) minecraft.hitResult).getBlockPos());
+            case 325 -> {
+                BlockState hub = minecraft.level.getBlockState(hub());
+                report("breaks one connector", hub.is(ModBlocks.CONNECTOR.get()) && !ConnectorBlock.hasConnector(hub, Direction.EAST)
+                        && ModBlocks.CONNECTOR.get().connectorSides(hub).size() == 3);
+                shoot(minecraft, "11_hub_after_breaking");
+            }
+            case 330 -> minecraft.stop();
             default -> {}
         }
     }
@@ -192,20 +208,20 @@ public final class VisualCheck {
         level.setBlockAndUpdate(origin.east(2), Blocks.CHEST.defaultBlockState());
         level.setBlockAndUpdate(origin.east(4), Blocks.BARREL.defaultBlockState());
         level.setBlockAndUpdate(corner.east(3).above(2), Blocks.BARREL.defaultBlockState());
-        BlockState connector = ModBlocks.CONNECTOR.get().defaultBlockState();
+        ConnectorBlock connector = ModBlocks.CONNECTOR.get();
         BlockState cable = ModBlocks.CABLE.get().defaultBlockState();
         Map<BlockPos, BlockState> line = Map.of(
                 corner, cable,
                 corner.east(), cable,
-                corner.east(2), connector.setValue(ConnectorBlock.FACING, Direction.SOUTH),
+                corner.east(2), connector.attachedTo(Direction.NORTH),
                 corner.east(3), cable,
-                corner.east(4), connector.setValue(ConnectorBlock.FACING, Direction.SOUTH),
-                corner.east(3).above(), connector.setValue(ConnectorBlock.FACING, Direction.DOWN));
+                corner.east(4), connector.attachedTo(Direction.NORTH),
+                corner.east(3).above(), connector.attachedTo(Direction.UP));
         line.forEach(level::setBlockAndUpdate);
         line.keySet().forEach(pos -> level.setBlockAndUpdate(pos, Block.updateFromNeighbourShapes(level.getBlockState(pos), level, pos)));
         // A panel with nothing linked, seen from the front.
         level.setBlockAndUpdate(origin.west(2), Blocks.BARREL.defaultBlockState());
-        level.setBlockAndUpdate(origin.west(2).north(), connector.setValue(ConnectorBlock.FACING, Direction.NORTH));
+        level.setBlockAndUpdate(origin.west(2).north(), connector.attachedTo(Direction.SOUTH));
 
         List<Item> items = BuiltInRegistries.ITEM.stream().filter(item -> item != Items.AIR).skip(1).limit(52).toList();
         Container chest = (Container) level.getBlockEntity(origin.east(2));
@@ -234,6 +250,30 @@ public final class VisualCheck {
         player.getAbilities().flying = true;
         player.onUpdateAbilities();
         player.teleportTo(level, origin.getX() + 1.5, origin.getY() + 2.2, origin.getZ() - 3.5, Set.of(), 0.0F, 30.0F, true);
+    }
+
+    private static BlockPos hub() {
+        return origin.offset(0, 1, -12);
+    }
+
+    private static void buildHub(ServerPlayer player) {
+        ServerLevel level = player.level();
+        level.setBlockAndUpdate(hub(), ModBlocks.CABLE.get().defaultBlockState());
+        level.setBlockAndUpdate(hub().above(), ModBlocks.CABLE.get().defaultBlockState());
+        ItemStack connectors = new ItemStack(ModBlocks.CONNECTOR.get(), 4);
+        for (Direction side : new Direction[] {Direction.EAST, Direction.WEST, Direction.SOUTH, Direction.DOWN}) {
+            BlockPos container = hub().relative(side);
+            level.setBlockAndUpdate(container, (side == Direction.WEST ? Blocks.CHEST : Blocks.BARREL).defaultBlockState());
+            Direction face = side.getOpposite();
+            connectors.useOn(new UseOnContext(level, player, InteractionHand.MAIN_HAND, connectors,
+                    new BlockHitResult(Vec3.atCenterOf(container).relative(face, 0.5), face, container, false)));
+        }
+        // Looking down at the panel on the east side, past the cable.
+        Vec3 target = Vec3.atCenterOf(hub()).add(0.44, 0.3, -0.1);
+        Vec3 eye = target.add(-0.1, 1.2, -1.6);
+        Vec3 look = target.subtract(eye);
+        player.teleportTo(level, eye.x, eye.y - player.getEyeHeight(), eye.z, Set.of(),
+                (float) Math.toDegrees(-Math.atan2(look.x, look.z)), (float) Math.toDegrees(-Math.asin(look.y / look.length())), true);
     }
 
     private static void viewFromBehind(ServerPlayer player) {

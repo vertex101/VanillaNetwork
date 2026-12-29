@@ -1,7 +1,7 @@
 package com.vanillanetwork.menu;
 
-import com.vanillanetwork.block.entity.ConnectorBlockEntity;
-import com.vanillanetwork.block.entity.ConnectorBlockEntity.Mode;
+import com.vanillanetwork.block.entity.ConnectorSettings;
+import com.vanillanetwork.block.entity.ConnectorSettings.Mode;
 import com.vanillanetwork.registry.ModMenus;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
@@ -19,7 +19,7 @@ public class ConnectorMenu extends AbstractContainerMenu {
     public static final int BUTTON_MODE = 0;
     public static final int BUTTON_LOWER = 1;
     public static final int BUTTON_RAISE = 2;
-    private static final int FILTER_SIZE = ConnectorBlockEntity.FILTER_SIZE;
+    private static final int FILTER_SIZE = ConnectorSettings.FILTER_SIZE;
 
     private final Container filter;
     private final ContainerData settings;
@@ -56,8 +56,8 @@ public class ConnectorMenu extends AbstractContainerMenu {
     public boolean clickMenuButton(Player player, int buttonId) {
         switch (buttonId) {
             case BUTTON_MODE -> this.settings.set(0, this.nextMode().ordinal());
-            case BUTTON_LOWER -> this.settings.set(1, Math.max(this.priority() - 1, -ConnectorBlockEntity.MAX_PRIORITY));
-            case BUTTON_RAISE -> this.settings.set(1, Math.min(this.priority() + 1, ConnectorBlockEntity.MAX_PRIORITY));
+            case BUTTON_LOWER -> this.settings.set(1, Math.max(this.priority() - 1, -ConnectorSettings.MAX_PRIORITY));
+            case BUTTON_RAISE -> this.settings.set(1, Math.min(this.priority() + 1, ConnectorSettings.MAX_PRIORITY));
             default -> {
                 return false;
             }

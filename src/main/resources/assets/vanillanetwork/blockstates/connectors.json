@@ -1,0 +1,793 @@
+{
+  "multipart": [
+    {
+      "apply": {
+        "model": "vanillanetwork:block/cable"
+      },
+      "when": {
+        "OR": [
+          {
+            "cable": "true"
+          },
+          {
+            "north": "cable"
+          },
+          {
+            "east": "cable"
+          },
+          {
+            "south": "cable"
+          },
+          {
+            "west": "cable"
+          },
+          {
+            "up": "cable"
+          },
+          {
+            "down": "cable"
+          },
+          {
+            "north": "connector",
+            "east": "connector"
+          },
+          {
+            "north": "connector",
+            "south": "connector"
+          },
+          {
+            "north": "connector",
+            "west": "connector"
+          },
+          {
+            "north": "connector",
+            "up": "connector"
+          },
+          {
+            "north": "connector",
+            "down": "connector"
+          },
+          {
+            "east": "connector",
+            "south": "connector"
+          },
+          {
+            "east": "connector",
+            "west": "connector"
+          },
+          {
+            "east": "connector",
+            "up": "connector"
+          },
+          {
+            "east": "connector",
+            "down": "connector"
+          },
+          {
+            "south": "connector",
+            "west": "connector"
+          },
+          {
+            "south": "connector",
+            "up": "connector"
+          },
+          {
+            "south": "connector",
+            "down": "connector"
+          },
+          {
+            "west": "connector",
+            "up": "connector"
+          },
+          {
+            "west": "connector",
+            "down": "connector"
+          },
+          {
+            "up": "connector",
+            "down": "connector"
+          }
+        ]
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector",
+        "x": 90,
+        "y": 180
+      },
+      "when": {
+        "north": "connector"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector_arm",
+        "x": 90,
+        "y": 180
+      },
+      "when": {
+        "AND": [
+          {
+            "north": "connector"
+          },
+          {
+            "OR": [
+              {
+                "cable": "true"
+              },
+              {
+                "north": "cable"
+              },
+              {
+                "east": "cable"
+              },
+              {
+                "south": "cable"
+              },
+              {
+                "west": "cable"
+              },
+              {
+                "up": "cable"
+              },
+              {
+                "down": "cable"
+              },
+              {
+                "north": "connector",
+                "east": "connector"
+              },
+              {
+                "north": "connector",
+                "south": "connector"
+              },
+              {
+                "north": "connector",
+                "west": "connector"
+              },
+              {
+                "north": "connector",
+                "up": "connector"
+              },
+              {
+                "north": "connector",
+                "down": "connector"
+              },
+              {
+                "east": "connector",
+                "south": "connector"
+              },
+              {
+                "east": "connector",
+                "west": "connector"
+              },
+              {
+                "east": "connector",
+                "up": "connector"
+              },
+              {
+                "east": "connector",
+                "down": "connector"
+              },
+              {
+                "south": "connector",
+                "west": "connector"
+              },
+              {
+                "south": "connector",
+                "up": "connector"
+              },
+              {
+                "south": "connector",
+                "down": "connector"
+              },
+              {
+                "west": "connector",
+                "up": "connector"
+              },
+              {
+                "west": "connector",
+                "down": "connector"
+              },
+              {
+                "up": "connector",
+                "down": "connector"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/cable_side"
+      },
+      "when": {
+        "north": "cable"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector",
+        "x": 90,
+        "y": 270
+      },
+      "when": {
+        "east": "connector"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector_arm",
+        "x": 90,
+        "y": 270
+      },
+      "when": {
+        "AND": [
+          {
+            "east": "connector"
+          },
+          {
+            "OR": [
+              {
+                "cable": "true"
+              },
+              {
+                "north": "cable"
+              },
+              {
+                "east": "cable"
+              },
+              {
+                "south": "cable"
+              },
+              {
+                "west": "cable"
+              },
+              {
+                "up": "cable"
+              },
+              {
+                "down": "cable"
+              },
+              {
+                "north": "connector",
+                "east": "connector"
+              },
+              {
+                "north": "connector",
+                "south": "connector"
+              },
+              {
+                "north": "connector",
+                "west": "connector"
+              },
+              {
+                "north": "connector",
+                "up": "connector"
+              },
+              {
+                "north": "connector",
+                "down": "connector"
+              },
+              {
+                "east": "connector",
+                "south": "connector"
+              },
+              {
+                "east": "connector",
+                "west": "connector"
+              },
+              {
+                "east": "connector",
+                "up": "connector"
+              },
+              {
+                "east": "connector",
+                "down": "connector"
+              },
+              {
+                "south": "connector",
+                "west": "connector"
+              },
+              {
+                "south": "connector",
+                "up": "connector"
+              },
+              {
+                "south": "connector",
+                "down": "connector"
+              },
+              {
+                "west": "connector",
+                "up": "connector"
+              },
+              {
+                "west": "connector",
+                "down": "connector"
+              },
+              {
+                "up": "connector",
+                "down": "connector"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/cable_side",
+        "y": 90
+      },
+      "when": {
+        "east": "cable"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector",
+        "x": 90
+      },
+      "when": {
+        "south": "connector"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector_arm",
+        "x": 90
+      },
+      "when": {
+        "AND": [
+          {
+            "south": "connector"
+          },
+          {
+            "OR": [
+              {
+                "cable": "true"
+              },
+              {
+                "north": "cable"
+              },
+              {
+                "east": "cable"
+              },
+              {
+                "south": "cable"
+              },
+              {
+                "west": "cable"
+              },
+              {
+                "up": "cable"
+              },
+              {
+                "down": "cable"
+              },
+              {
+                "north": "connector",
+                "east": "connector"
+              },
+              {
+                "north": "connector",
+                "south": "connector"
+              },
+              {
+                "north": "connector",
+                "west": "connector"
+              },
+              {
+                "north": "connector",
+                "up": "connector"
+              },
+              {
+                "north": "connector",
+                "down": "connector"
+              },
+              {
+                "east": "connector",
+                "south": "connector"
+              },
+              {
+                "east": "connector",
+                "west": "connector"
+              },
+              {
+                "east": "connector",
+                "up": "connector"
+              },
+              {
+                "east": "connector",
+                "down": "connector"
+              },
+              {
+                "south": "connector",
+                "west": "connector"
+              },
+              {
+                "south": "connector",
+                "up": "connector"
+              },
+              {
+                "south": "connector",
+                "down": "connector"
+              },
+              {
+                "west": "connector",
+                "up": "connector"
+              },
+              {
+                "west": "connector",
+                "down": "connector"
+              },
+              {
+                "up": "connector",
+                "down": "connector"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/cable_side",
+        "y": 180
+      },
+      "when": {
+        "south": "cable"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector",
+        "x": 90,
+        "y": 90
+      },
+      "when": {
+        "west": "connector"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector_arm",
+        "x": 90,
+        "y": 90
+      },
+      "when": {
+        "AND": [
+          {
+            "west": "connector"
+          },
+          {
+            "OR": [
+              {
+                "cable": "true"
+              },
+              {
+                "north": "cable"
+              },
+              {
+                "east": "cable"
+              },
+              {
+                "south": "cable"
+              },
+              {
+                "west": "cable"
+              },
+              {
+                "up": "cable"
+              },
+              {
+                "down": "cable"
+              },
+              {
+                "north": "connector",
+                "east": "connector"
+              },
+              {
+                "north": "connector",
+                "south": "connector"
+              },
+              {
+                "north": "connector",
+                "west": "connector"
+              },
+              {
+                "north": "connector",
+                "up": "connector"
+              },
+              {
+                "north": "connector",
+                "down": "connector"
+              },
+              {
+                "east": "connector",
+                "south": "connector"
+              },
+              {
+                "east": "connector",
+                "west": "connector"
+              },
+              {
+                "east": "connector",
+                "up": "connector"
+              },
+              {
+                "east": "connector",
+                "down": "connector"
+              },
+              {
+                "south": "connector",
+                "west": "connector"
+              },
+              {
+                "south": "connector",
+                "up": "connector"
+              },
+              {
+                "south": "connector",
+                "down": "connector"
+              },
+              {
+                "west": "connector",
+                "up": "connector"
+              },
+              {
+                "west": "connector",
+                "down": "connector"
+              },
+              {
+                "up": "connector",
+                "down": "connector"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/cable_side",
+        "y": 270
+      },
+      "when": {
+        "west": "cable"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector",
+        "x": 180
+      },
+      "when": {
+        "up": "connector"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector_arm",
+        "x": 180
+      },
+      "when": {
+        "AND": [
+          {
+            "up": "connector"
+          },
+          {
+            "OR": [
+              {
+                "cable": "true"
+              },
+              {
+                "north": "cable"
+              },
+              {
+                "east": "cable"
+              },
+              {
+                "south": "cable"
+              },
+              {
+                "west": "cable"
+              },
+              {
+                "up": "cable"
+              },
+              {
+                "down": "cable"
+              },
+              {
+                "north": "connector",
+                "east": "connector"
+              },
+              {
+                "north": "connector",
+                "south": "connector"
+              },
+              {
+                "north": "connector",
+                "west": "connector"
+              },
+              {
+                "north": "connector",
+                "up": "connector"
+              },
+              {
+                "north": "connector",
+                "down": "connector"
+              },
+              {
+                "east": "connector",
+                "south": "connector"
+              },
+              {
+                "east": "connector",
+                "west": "connector"
+              },
+              {
+                "east": "connector",
+                "up": "connector"
+              },
+              {
+                "east": "connector",
+                "down": "connector"
+              },
+              {
+                "south": "connector",
+                "west": "connector"
+              },
+              {
+                "south": "connector",
+                "up": "connector"
+              },
+              {
+                "south": "connector",
+                "down": "connector"
+              },
+              {
+                "west": "connector",
+                "up": "connector"
+              },
+              {
+                "west": "connector",
+                "down": "connector"
+              },
+              {
+                "up": "connector",
+                "down": "connector"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/cable_side",
+        "x": 270
+      },
+      "when": {
+        "up": "cable"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector"
+      },
+      "when": {
+        "down": "connector"
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/connector_arm"
+      },
+      "when": {
+        "AND": [
+          {
+            "down": "connector"
+          },
+          {
+            "OR": [
+              {
+                "cable": "true"
+              },
+              {
+                "north": "cable"
+              },
+              {
+                "east": "cable"
+              },
+              {
+                "south": "cable"
+              },
+              {
+                "west": "cable"
+              },
+              {
+                "up": "cable"
+              },
+              {
+                "down": "cable"
+              },
+              {
+                "north": "connector",
+                "east": "connector"
+              },
+              {
+                "north": "connector",
+                "south": "connector"
+              },
+              {
+                "north": "connector",
+                "west": "connector"
+              },
+              {
+                "north": "connector",
+                "up": "connector"
+              },
+              {
+                "north": "connector",
+                "down": "connector"
+              },
+              {
+                "east": "connector",
+                "south": "connector"
+              },
+              {
+                "east": "connector",
+                "west": "connector"
+              },
+              {
+                "east": "connector",
+                "up": "connector"
+              },
+              {
+                "east": "connector",
+                "down": "connector"
+              },
+              {
+                "south": "connector",
+                "west": "connector"
+              },
+              {
+                "south": "connector",
+                "up": "connector"
+              },
+              {
+                "south": "connector",
+                "down": "connector"
+              },
+              {
+                "west": "connector",
+                "up": "connector"
+              },
+              {
+                "west": "connector",
+                "down": "connector"
+              },
+              {
+                "up": "connector",
+                "down": "connector"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apply": {
+        "model": "vanillanetwork:block/cable_side",
+        "x": 90
+      },
+      "when": {
+        "down": "cable"
+      }
+    }
+  ]
+}

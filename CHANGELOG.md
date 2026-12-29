@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 (2026-12-29)
+
+- One block can now hold a cable and a connector on each of its sides, so a single cable can link up to six containers. Use a connector on a container next to a cable, or on the cable itself, to add it.
+- Each connector in the block keeps its own filter and priority, and can be broken on its own.
+- Connectors from older versions are converted when their chunk loads, and keep their settings.
+
 ## 0.1.2 (2026-12-26)
 
 - The Crafting Terminal now has its own front with a crafting grid, so you can tell it apart from the Network Terminal.
