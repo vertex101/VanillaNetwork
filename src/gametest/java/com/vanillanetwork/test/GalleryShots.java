@@ -2,6 +2,7 @@ package com.vanillanetwork.test;
 
 import com.vanillanetwork.VanillaNetwork;
 import com.vanillanetwork.block.ConnectorBlock;
+import com.vanillanetwork.block.ConnectorSide;
 import com.vanillanetwork.block.TerminalBlock;
 import com.vanillanetwork.block.entity.ConnectorBlockEntity;
 import com.vanillanetwork.menu.ConnectorMenu;
@@ -100,7 +101,11 @@ public final class GalleryShots {
                     ((ConnectorBlockEntity) player.level().getBlockEntity(origin.offset(3, 1, 7))).open(player, Direction.EAST));
             case 225 -> onServer(minecraft, GalleryShots::setFilter);
             case 245 -> shoot(minecraft, "connector_filter");
-            case 250 -> minecraft.stop();
+            case 246 -> minecraft.gui.screen().onClose();
+            case 248 -> onServer(minecraft, GalleryShots::buildSharedCable);
+            case 250 -> look(minecraft, 1.3, 0.4, 1.9, 17, 10);
+            case 270 -> shoot(minecraft, "shared_cable");
+            case 275 -> minecraft.stop();
             default -> {}
         }
     }
@@ -188,6 +193,25 @@ public final class GalleryShots {
         player.getInventory().setItem(3, new ItemStack(Items.BREAD, 12));
         player.getAbilities().flying = true;
         player.onUpdateAbilities();
+    }
+
+    /** Four containers around one block, with a cable leading back to the terminals. */
+    private static void buildSharedCable(ServerPlayer player) {
+        ServerLevel level = player.level();
+        BlockPos shared = origin.offset(0, 1, 4);
+        BlockState connectors = ModBlocks.CONNECTOR.get().defaultBlockState().setValue(ConnectorBlock.CABLE, true);
+        for (Direction side : new Direction[] {Direction.WEST, Direction.EAST, Direction.UP, Direction.DOWN}) {
+            level.setBlockAndUpdate(shared.relative(side), side.getAxis().isVertical()
+                    ? Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.NORTH)
+                    : Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH));
+            connectors = connectors.setValue(ConnectorBlock.SIDES.get(side), ConnectorSide.CONNECTOR);
+        }
+        level.setBlockAndUpdate(shared, connectors);
+        level.setBlockAndUpdate(shared.south(), ModBlocks.CABLE.get().defaultBlockState());
+        level.setBlockAndUpdate(shared.south(2), ModBlocks.CABLE.get().defaultBlockState());
+        for (BlockPos pos : List.of(shared, shared.south(), shared.south(2))) {
+            level.setBlockAndUpdate(pos, Block.updateFromNeighbourShapes(level.getBlockState(pos), level, pos));
+        }
     }
 
     private static void place(ServerLevel level, int x, int y, int z, Block block) {
