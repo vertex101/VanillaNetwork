@@ -18,14 +18,17 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.FrontAndTop;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
@@ -35,8 +38,11 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -47,6 +53,10 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 @EventBusSubscriber(modid = VanillaNetwork.MOD_ID, value = Dist.CLIENT)
 public final class GalleryShots {
     private static final boolean ENABLED = Boolean.getBoolean("vanillanetwork.gallery");
+    private static final Item[] PISTON = {
+            Items.OAK_PLANKS, Items.OAK_PLANKS, Items.OAK_PLANKS,
+            Items.COBBLESTONE, Items.IRON_INGOT, Items.COBBLESTONE,
+            Items.COBBLESTONE, Items.REDSTONE, Items.COBBLESTONE};
     private static boolean worldRequested;
     private static int ticks;
     /** Middle of the room's front edge, one block above the floor. The back wall is to the south. */
@@ -105,7 +115,13 @@ public final class GalleryShots {
             case 248 -> onServer(minecraft, GalleryShots::buildSharedCable);
             case 250 -> look(minecraft, 1.3, 0.4, 1.9, 17, 10);
             case 270 -> shoot(minecraft, "shared_cable");
-            case 275 -> minecraft.stop();
+            case 271 -> onServer(minecraft, GalleryShots::buildAutocrafting);
+            case 273 -> look(minecraft, 1.5, 0.75, 1.7, 14, 27);
+            case 330 -> shoot(minecraft, "autocrafting");
+            case 331 -> onServer(minecraft, player ->
+                    ((ConnectorBlockEntity) player.level().getBlockEntity(origin.offset(1, 0, 4))).open(player, Direction.WEST));
+            case 355 -> shoot(minecraft, "crafter_settings");
+            case 360 -> minecraft.stop();
             default -> {}
         }
     }
@@ -214,6 +230,40 @@ public final class GalleryShots {
         }
     }
 
+    /** In place of the shared cable: a chest, a Crafter making pistons, and a barrel whose contents go back into the network. */
+    private static void buildAutocrafting(ServerPlayer player) {
+        ServerLevel level = player.level();
+        BlockPos shared = origin.offset(0, 1, 4);
+        for (BlockPos pos : List.of(shared, shared.west(), shared.east(), shared.above(), shared.below())) {
+            level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        }
+        BlockPos crafter = origin.offset(0, 0, 4);
+        level.setBlockAndUpdate(crafter, Blocks.CRAFTER.defaultBlockState().setValue(BlockStateProperties.ORIENTATION, FrontAndTop.WEST_UP));
+        level.setBlockAndUpdate(crafter.west(), Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.NORTH));
+        level.setBlockAndUpdate(crafter.east(2), Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH));
+        List<BlockPos> cables = List.of(crafter.east(), crafter.east().above(), crafter.above(), crafter.west().above());
+        cables.forEach(pos -> level.setBlockAndUpdate(pos, ModBlocks.CABLE.get().defaultBlockState()));
+        cables.forEach(pos -> level.setBlockAndUpdate(pos, Block.updateFromNeighbourShapes(level.getBlockState(pos), level, pos)));
+        attach(player, ModBlocks.CONNECTOR.asItem(), crafter.east(2), Direction.WEST);
+        attach(player, ModBlocks.CRAFTER_CONNECTOR.get(), crafter, Direction.EAST);
+        attach(player, ModBlocks.IMPORT_CONNECTOR.get(), crafter.west(), Direction.UP);
+
+        var connector = (ConnectorBlockEntity) level.getBlockEntity(crafter.east());
+        connector.upgrade(Direction.WEST);
+        ConnectorMenu menu = connector.settings(Direction.WEST).createMenu(0, player.getInventory());
+        for (int slot = 0; slot < PISTON.length; slot++) {
+            menu.getSlot(slot).set(new ItemStack(PISTON[slot]));
+        }
+        menu.clickMenuButton(player, ConnectorMenu.BUTTON_RAISE_MORE);
+    }
+
+    /** Uses a connector on one face of a container. */
+    private static void attach(ServerPlayer player, Item connector, BlockPos container, Direction face) {
+        ItemStack stack = new ItemStack(connector);
+        stack.useOn(new UseOnContext(player.level(), player, InteractionHand.MAIN_HAND, stack,
+                new BlockHitResult(Vec3.atCenterOf(container).relative(face, 0.5), face, container, false)));
+    }
+
     private static void place(ServerLevel level, int x, int y, int z, Block block) {
         level.setBlockAndUpdate(origin.offset(x, y, z), block.defaultBlockState());
     }
@@ -260,12 +310,8 @@ public final class GalleryShots {
     }
 
     private static void fillGrid(ServerPlayer player) {
-        Item[] piston = {
-                Items.OAK_PLANKS, Items.OAK_PLANKS, Items.OAK_PLANKS,
-                Items.COBBLESTONE, Items.IRON_INGOT, Items.COBBLESTONE,
-                Items.COBBLESTONE, Items.REDSTONE, Items.COBBLESTONE};
-        for (int slot = 0; slot < piston.length; slot++) {
-            player.containerMenu.getSlot(CraftingTerminalMenu.GRID_START + slot).set(new ItemStack(piston[slot], 16));
+        for (int slot = 0; slot < PISTON.length; slot++) {
+            player.containerMenu.getSlot(CraftingTerminalMenu.GRID_START + slot).set(new ItemStack(PISTON[slot], 16));
         }
     }
 
