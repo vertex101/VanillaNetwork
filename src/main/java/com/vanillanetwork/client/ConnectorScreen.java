@@ -1,6 +1,7 @@
 package com.vanillanetwork.client;
 
 import com.vanillanetwork.VanillaNetwork;
+import com.vanillanetwork.block.ConnectorType;
 import com.vanillanetwork.block.entity.ConnectorSettings;
 import com.vanillanetwork.block.entity.ConnectorSettings.Mode;
 import com.vanillanetwork.menu.ConnectorMenu;
@@ -37,6 +38,10 @@ public class ConnectorScreen extends AbstractContainerScreen<ConnectorMenu> {
         Tooltip priority = Tooltip.create(Component.translatable(KEY + "priority.tooltip"));
         this.lowerButton.setTooltip(priority);
         this.raiseButton.setTooltip(priority);
+        boolean isStorage = this.menu.type() == ConnectorType.STORAGE;
+        this.lowerButton.visible = isStorage;
+        this.raiseButton.visible = isStorage;
+        this.modeButton.visible = this.menu.type() != ConnectorType.EXPORT;
         this.updateButtons();
     }
 
@@ -58,8 +63,8 @@ public class ConnectorScreen extends AbstractContainerScreen<ConnectorMenu> {
         String shown = name + mode;
         if (!shown.equals(this.shownMode)) {
             this.shownMode = shown;
-            this.modeButton.setMessage(Component.translatable(KEY + "mode." + name));
-            this.modeButton.setTooltip(Tooltip.create(Component.translatable(KEY + "mode." + name + ".tooltip")));
+            this.modeButton.setMessage(Component.translatable(this.menu.type().translationKey() + ".mode." + name));
+            this.modeButton.setTooltip(Tooltip.create(Component.translatable(this.menu.type().translationKey() + ".mode." + name + ".tooltip")));
         }
         this.lowerButton.active = this.menu.priority() > -ConnectorSettings.MAX_PRIORITY;
         this.raiseButton.active = this.menu.priority() < ConnectorSettings.MAX_PRIORITY;
@@ -74,6 +79,13 @@ public class ConnectorScreen extends AbstractContainerScreen<ConnectorMenu> {
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         super.extractLabels(graphics, mouseX, mouseY);
+        if (this.menu.type() == ConnectorType.EXPORT) {
+            graphics.text(this.font, Component.translatable(this.menu.type().translationKey() + ".help"), 8, 45, LABEL_COLOR, false);
+            graphics.text(this.font, Component.translatable(this.menu.type().translationKey() + ".help_amount"), 8, 57, LABEL_COLOR, false);
+        }
+        if (this.menu.type() != ConnectorType.STORAGE) {
+            return;
+        }
         Component priority = Component.translatable(KEY + "priority");
         graphics.text(this.font, priority, 108 - this.font.width(priority), 64, LABEL_COLOR, false);
         String value = Integer.toString(this.menu.priority());

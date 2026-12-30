@@ -92,9 +92,25 @@
     },
     {
       "apply": {
-        "model": "vanillanetwork:block/connector",
-        "x": 90,
-        "y": 180
+        "type": "vanillanetwork:connector_panel",
+        "side": "north",
+        "models": {
+          "storage": {
+            "model": "vanillanetwork:block/connector",
+            "x": 90,
+            "y": 180
+          },
+          "import": {
+            "model": "vanillanetwork:block/import_connector",
+            "x": 90,
+            "y": 180
+          },
+          "export": {
+            "model": "vanillanetwork:block/export_connector",
+            "x": 90,
+            "y": 180
+          }
+        }
       },
       "when": {
         "north": "connector"
@@ -209,9 +225,25 @@
     },
     {
       "apply": {
-        "model": "vanillanetwork:block/connector",
-        "x": 90,
-        "y": 270
+        "type": "vanillanetwork:connector_panel",
+        "side": "east",
+        "models": {
+          "storage": {
+            "model": "vanillanetwork:block/connector",
+            "x": 90,
+            "y": 270
+          },
+          "import": {
+            "model": "vanillanetwork:block/import_connector",
+            "x": 90,
+            "y": 270
+          },
+          "export": {
+            "model": "vanillanetwork:block/export_connector",
+            "x": 90,
+            "y": 270
+          }
+        }
       },
       "when": {
         "east": "connector"
@@ -327,8 +359,22 @@
     },
     {
       "apply": {
-        "model": "vanillanetwork:block/connector",
-        "x": 90
+        "type": "vanillanetwork:connector_panel",
+        "side": "south",
+        "models": {
+          "storage": {
+            "model": "vanillanetwork:block/connector",
+            "x": 90
+          },
+          "import": {
+            "model": "vanillanetwork:block/import_connector",
+            "x": 90
+          },
+          "export": {
+            "model": "vanillanetwork:block/export_connector",
+            "x": 90
+          }
+        }
       },
       "when": {
         "south": "connector"
@@ -443,9 +489,25 @@
     },
     {
       "apply": {
-        "model": "vanillanetwork:block/connector",
-        "x": 90,
-        "y": 90
+        "type": "vanillanetwork:connector_panel",
+        "side": "west",
+        "models": {
+          "storage": {
+            "model": "vanillanetwork:block/connector",
+            "x": 90,
+            "y": 90
+          },
+          "import": {
+            "model": "vanillanetwork:block/import_connector",
+            "x": 90,
+            "y": 90
+          },
+          "export": {
+            "model": "vanillanetwork:block/export_connector",
+            "x": 90,
+            "y": 90
+          }
+        }
       },
       "when": {
         "west": "connector"
@@ -561,8 +623,22 @@
     },
     {
       "apply": {
-        "model": "vanillanetwork:block/connector",
-        "x": 180
+        "type": "vanillanetwork:connector_panel",
+        "side": "up",
+        "models": {
+          "storage": {
+            "model": "vanillanetwork:block/connector",
+            "x": 180
+          },
+          "import": {
+            "model": "vanillanetwork:block/import_connector",
+            "x": 180
+          },
+          "export": {
+            "model": "vanillanetwork:block/export_connector",
+            "x": 180
+          }
+        }
       },
       "when": {
         "up": "connector"
@@ -677,7 +753,19 @@
     },
     {
       "apply": {
-        "model": "vanillanetwork:block/connector"
+        "type": "vanillanetwork:connector_panel",
+        "side": "down",
+        "models": {
+          "storage": {
+            "model": "vanillanetwork:block/connector"
+          },
+          "import": {
+            "model": "vanillanetwork:block/import_connector"
+          },
+          "export": {
+            "model": "vanillanetwork:block/export_connector"
+          }
+        }
       },
       "when": {
         "down": "connector"

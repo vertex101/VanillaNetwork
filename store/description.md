@@ -10,6 +10,7 @@ Put a connector on each chest or barrel, join them with cable, and open a termin
 - **Take out and put in.** Click or shift-click, just like a chest.
 - **Crafting terminal.** Craft straight from your storage. The grid refills itself from the network after each craft.
 - **Filters and priorities.** Decide what each container may be given and which ones fill first.
+- **Import and export connectors.** Move items in and out of furnaces, farms and other containers automatically, at the speed of a hopper.
 - **JEI support (optional).** Press + on a recipe to fill the crafting grid from your network.
 - **No power, and no cost to run.**
 
@@ -29,6 +30,8 @@ Put a connector on each chest or barrel, join them with cable, and open a termin
 | Binder | Smelt Binder Mix | 1 |
 | Network Cable | 3 copper ingots in the middle row, 6 Binder above and below | 8 |
 | Network Connector | Hopper in the center, a copper ingot on each of its 4 sides | 4 |
+| Import Connector | Network Connector and a hopper (any arrangement) | 1 |
+| Export Connector | Network Connector and a dropper (any arrangement) | 1 |
 | Network Terminal | 5 planks, 2 copper ingots, 1 glass, 1 redstone dust | 1 |
 | Crafting Terminal | Network Terminal and a crafting table | 1 |
 
@@ -37,6 +40,15 @@ Put a connector on each chest or barrel, join them with cable, and open a termin
 Right-click a connector to choose what the network may store in its container: anything, only the items you list, everything except them, or nothing. "Nothing" is handy for furnaces, because you can take the results out without the network putting items in.
 
 Filters never hide items or stop you taking them out.
+
+## Import and export
+
+- **Import Connector (blue):** takes items out of its container and stores them in the network. If there's no room, they stay where they are.
+- **Export Connector (gold):** keeps its container stocked. List an item, and the stack size is the amount to keep: 16 coal means 16 coal. Right-click a slot to change it by one.
+
+To run a furnace, use an export connector on top for what you want to smelt, another on the side for fuel, and an import connector below for the results.
+
+Containers with only an import or export connector don't show up in the terminal.
 
 ## Good to know
 

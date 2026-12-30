@@ -5,12 +5,14 @@ import com.vanillanetwork.menu.CraftingTerminalMenu;
 import com.vanillanetwork.menu.TerminalContentsPayload;
 import com.vanillanetwork.menu.TerminalMenu;
 import com.vanillanetwork.registry.ModMenus;
+import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.client.event.RegisterBlockStateModels;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
 
@@ -26,6 +28,11 @@ public final class VanillaNetworkClient {
         event.register(ModMenus.TERMINAL.get(), TerminalScreen<TerminalMenu>::new);
         event.register(ModMenus.CRAFTING_TERMINAL.get(), TerminalScreen<CraftingTerminalMenu>::new);
         event.register(ModMenus.CONNECTOR.get(), ConnectorScreen::new);
+    }
+
+    @SubscribeEvent
+    static void registerModels(RegisterBlockStateModels event) {
+        event.registerModel(Identifier.fromNamespaceAndPath(VanillaNetwork.MOD_ID, "connector_panel"), ConnectorPanelModel.Unbaked.MAP_CODEC);
     }
 
     @SubscribeEvent

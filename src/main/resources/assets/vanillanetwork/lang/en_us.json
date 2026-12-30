@@ -31,5 +31,19 @@
   "container.vanillanetwork.connector.mode.nothing": "Store: nothing",
   "container.vanillanetwork.connector.mode.nothing.tooltip": "The network never puts items here, but you can still take them out. Good for furnaces.",
   "container.vanillanetwork.connector.priority": "Priority",
-  "container.vanillanetwork.connector.priority.tooltip": "Higher priorities are filled first."
+  "container.vanillanetwork.connector.priority.tooltip": "Higher priorities are filled first.",
+  "item.vanillanetwork.import_connector": "Import Connector",
+  "item.vanillanetwork.export_connector": "Export Connector",
+  "container.vanillanetwork.import_connector": "Import Connector",
+  "container.vanillanetwork.export_connector": "Export Connector",
+  "container.vanillanetwork.import_connector.mode.anything": "Take: anything",
+  "container.vanillanetwork.import_connector.mode.anything.tooltip": "Everything in the container is moved into the network. Put items in the slots above to choose. They are only copied, not used up.",
+  "container.vanillanetwork.import_connector.mode.only": "Take: only these",
+  "container.vanillanetwork.import_connector.mode.only.tooltip": "Only the items above are moved into the network.",
+  "container.vanillanetwork.import_connector.mode.except": "Take: all except these",
+  "container.vanillanetwork.import_connector.mode.except.tooltip": "Anything but the items above is moved into the network.",
+  "container.vanillanetwork.import_connector.mode.nothing": "Take: nothing",
+  "container.vanillanetwork.import_connector.mode.nothing.tooltip": "This connector is turned off.",
+  "container.vanillanetwork.export_connector.help": "Keeps these items stocked.",
+  "container.vanillanetwork.export_connector.help_amount": "Stack size = amount to keep."
 }

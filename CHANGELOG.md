@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 (2026-12-30)
+
+- **Import Connector:** moves items out of a container and into the network, at the speed of a hopper. Its filter chooses what to take.
+- **Export Connector:** keeps a container stocked from the network. The stack size of each listed item is the amount to keep.
+- All three kinds of connector fit around the same cable, and each has its own color.
+
 ## 0.2.0 (2026-12-29)
 
 - One block can now hold a cable and a connector on each of its sides, so a single cable can link up to six containers. Use a connector on a container next to a cable, or on the cable itself, to add it.

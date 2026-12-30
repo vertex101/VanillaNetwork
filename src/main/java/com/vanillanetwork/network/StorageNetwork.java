@@ -1,5 +1,6 @@
 package com.vanillanetwork.network;
 
+import com.vanillanetwork.block.ConnectorType;
 import com.vanillanetwork.block.entity.ConnectorBlockEntity;
 import com.vanillanetwork.block.entity.ConnectorSettings;
 import java.util.ArrayDeque;
@@ -7,12 +8,14 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -21,6 +24,7 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -62,7 +66,10 @@ public record StorageNetwork(List<Container> containers) {
 
             if (state.getBlock() instanceof NetworkNode node) {
                 for (Direction side : node.connectorSides(state)) {
-                    addContainer(level, pos, side.getOpposite(), seenContainers, containers);
+                    // Import and export connectors only move items; their containers are not storage.
+                    if (isStorage(level, pos, side)) {
+                        addContainer(level, pos, side.getOpposite(), seenContainers, containers);
+                    }
                 }
             }
 
@@ -87,7 +94,7 @@ public record StorageNetwork(List<Container> containers) {
     /** Totals of everything in the network. Items count as the same kind only if all their data matches. */
     public List<StoredItem> countItems(Level level) {
         Map<ItemResource, Long> counts = new LinkedHashMap<>();
-        for (ResourceHandler<ItemResource> handler : this.handlers(level)) {
+        for (ResourceHandler<ItemResource> handler : this.handlers(level, null)) {
             for (int slot = 0; slot < handler.size(); slot++) {
                 ItemResource resource = handler.getResource(slot);
                 long amount = handler.getAmountAsLong(slot);
@@ -106,9 +113,14 @@ public record StorageNetwork(List<Container> containers) {
      * @return how many were stored
      */
     public int insert(Level level, ItemResource resource, int amount) {
+        return this.insert(level, resource, amount, null, null);
+    }
+
+    /** As above, but never into the container at {@code except}, and undone if {@code parent} is. */
+    public int insert(Level level, ItemResource resource, int amount, @Nullable BlockPos except, @Nullable TransactionContext parent) {
         int inserted = 0;
-        try (Transaction transaction = Transaction.openRoot()) {
-            for (Target target : this.targetsFor(level, resource)) {
+        try (Transaction transaction = Transaction.open(parent)) {
+            for (Target target : this.targetsFor(level, resource, except)) {
                 if (inserted >= amount) {
                     break;
                 }
@@ -119,13 +131,15 @@ public record StorageNetwork(List<Container> containers) {
         return inserted;
     }
 
-    private List<Target> targetsFor(Level level, ItemResource resource) {
+    private List<Target> targetsFor(Level level, ItemResource resource, @Nullable BlockPos except) {
         List<Target> targets = new ArrayList<>();
-        for (Container container : this.containers) {
+        for (Container container : this.containersExcept(level, except)) {
             ResourceHandler<ItemResource> handler = handler(level, container);
-            if (handler != null && level.getBlockEntity(container.connector()) instanceof ConnectorBlockEntity connector) {
+            // The connector may have been replaced since the scan.
+            if (handler != null && isStorage(level, container.connector(), container.side().getOpposite())
+                    && level.getBlockEntity(container.connector()) instanceof ConnectorBlockEntity connector) {
                 ConnectorSettings settings = connector.settings(container.side().getOpposite());
-                if (settings.mayStore(resource)) {
+                if (settings.allows(resource)) {
                     targets.add(new Target(handler, settings.priority(), settings.isMeantFor(resource), contains(handler, resource)));
                 }
             }
@@ -141,9 +155,14 @@ public record StorageNetwork(List<Container> containers) {
      * @return how many were removed
      */
     public int extract(Level level, ItemResource resource, int amount) {
+        return this.extract(level, resource, amount, null, null);
+    }
+
+    /** As above, but never from the container at {@code except}, and undone if {@code parent} is. */
+    public int extract(Level level, ItemResource resource, int amount, @Nullable BlockPos except, @Nullable TransactionContext parent) {
         int extracted = 0;
-        try (Transaction transaction = Transaction.openRoot()) {
-            for (ResourceHandler<ItemResource> handler : this.handlers(level)) {
+        try (Transaction transaction = Transaction.open(parent)) {
+            for (ResourceHandler<ItemResource> handler : this.handlers(level, except)) {
                 if (extracted >= amount) {
                     break;
                 }
@@ -154,9 +173,37 @@ public record StorageNetwork(List<Container> containers) {
         return extracted;
     }
 
-    private List<ResourceHandler<ItemResource>> handlers(Level level) {
+    /** Every stored variant of an item, such as swords with different damage, outside the container at {@code except}. */
+    public Set<ItemResource> find(Level level, Item item, BlockPos except) {
+        Set<ItemResource> found = new LinkedHashSet<>();
+        for (ResourceHandler<ItemResource> handler : this.handlers(level, except)) {
+            for (int slot = 0; slot < handler.size(); slot++) {
+                ItemResource resource = handler.getResource(slot);
+                if (resource.is(item) && handler.getAmountAsLong(slot) > 0) {
+                    found.add(resource);
+                }
+            }
+        }
+        return found;
+    }
+
+    private List<Container> containersExcept(Level level, @Nullable BlockPos except) {
+        if (except == null) {
+            return this.containers;
+        }
+        BlockPos excluded = canonicalPos(level, except);
+        return this.containers.stream().filter(container -> !canonicalPos(level, container.pos()).equals(excluded)).toList();
+    }
+
+    private static boolean isStorage(Level level, BlockPos connector, Direction side) {
+        return level.getBlockState(connector).getBlock() instanceof NetworkNode node
+                && node.connectorSides(level.getBlockState(connector)).contains(side)
+                && level.getBlockEntity(connector) instanceof ConnectorBlockEntity entity && entity.type(side) == ConnectorType.STORAGE;
+    }
+
+    private List<ResourceHandler<ItemResource>> handlers(Level level, @Nullable BlockPos except) {
         List<ResourceHandler<ItemResource>> handlers = new ArrayList<>();
-        for (Container container : this.containers) {
+        for (Container container : this.containersExcept(level, except)) {
             ResourceHandler<ItemResource> handler = handler(level, container);
             if (handler != null) {
                 handlers.add(handler);

@@ -1,6 +1,8 @@
 package com.vanillanetwork.block.entity;
 
+import com.vanillanetwork.block.ConnectorType;
 import com.vanillanetwork.menu.ConnectorMenu;
+import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.util.Mth;
 import net.minecraft.world.ContainerHelper;
@@ -8,11 +10,12 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 
-/** Which items may be stored through one connector. Taking items out is never restricted. */
+/** The type of one connector, and which items it handles. The terminals can always take everything. */
 public final class ConnectorSettings {
     public static final int FILTER_SIZE = 9;
     public static final int MAX_PRIORITY = 9;
@@ -22,7 +25,7 @@ public final class ConnectorSettings {
         ONLY,
         /** Anything except listed items. */
         EXCEPT,
-        /** Nothing can be stored. */
+        /** Nothing at all. */
         NOTHING;
 
         /** Tolerates unknown values, which an edited or newer world could contain. */
@@ -46,6 +49,7 @@ public final class ConnectorSettings {
             return ConnectorSettings.this.stillValid.test(player);
         }
     };
+    private ConnectorType type = ConnectorType.STORAGE;
     private Mode mode = Mode.ONLY;
     private int priority;
 
@@ -81,17 +85,31 @@ public final class ConnectorSettings {
         this.stillValid = stillValid;
     }
 
+    public ConnectorType type() {
+        return this.type;
+    }
+
+    void setType(ConnectorType type) {
+        this.type = type;
+    }
+
     /** Containers with a higher priority are filled first. */
     public int priority() {
         return this.priority;
     }
 
-    public boolean mayStore(ItemResource item) {
+    /** Whether items of this kind may go through, into the container or out of it for an import connector. */
+    public boolean allows(ItemResource item) {
         return switch (this.mode) {
             case ONLY -> this.filter.isEmpty() || this.lists(item);
             case EXCEPT -> !this.lists(item);
             case NOTHING -> false;
         };
+    }
+
+    /** The listed items. For an export connector, the size of each stack is how many to keep in the container. */
+    public List<ItemStack> listed() {
+        return this.filter.getItems().stream().filter(stack -> !stack.isEmpty()).toList();
     }
 
     /** Whether this connector was set up specifically for the item. */
@@ -105,16 +123,19 @@ public final class ConnectorSettings {
     }
 
     public ConnectorMenu createMenu(int containerId, Inventory inventory) {
-        return new ConnectorMenu(containerId, inventory, this.filter, this.settings);
+        return new ConnectorMenu(containerId, inventory, this.type, this.filter, this.settings);
     }
 
     void save(ValueOutput output) {
+        output.putString("type", this.type.getSerializedName());
         ContainerHelper.saveAllItems(output, this.filter.getItems());
         output.putInt("mode", this.mode.ordinal());
         output.putInt("priority", this.priority);
     }
 
     void load(ValueInput input) {
+        // Missing in versions before 0.3.0, which had only one type.
+        this.type = ConnectorType.CODEC.byName(input.getStringOr("type", ""), ConnectorType.STORAGE);
         this.filter.getItems().clear();
         ContainerHelper.loadAllItems(input, this.filter.getItems());
         this.mode = Mode.byIndex(input.getIntOr("mode", 0));

@@ -1,23 +1,46 @@
 package com.vanillanetwork.block.entity;
 
+import com.vanillanetwork.block.ConnectorType;
 import com.vanillanetwork.block.LegacyConnectorBlock;
+import com.vanillanetwork.network.ItemMover;
+import com.vanillanetwork.network.NetworkNode;
+import com.vanillanetwork.network.StorageNetwork;
 import com.vanillanetwork.registry.ModBlocks;
 import java.util.EnumMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.model.data.ModelData;
+import net.neoforged.neoforge.model.data.ModelProperty;
+import org.jspecify.annotations.Nullable;
 
-/** Remembers the settings of every connector in the block. */
+/** Remembers the type and settings of every connector in the block, and moves items for those that need it. */
 public class ConnectorBlockEntity extends BlockEntity {
+    /** Tells the block's model which type of connector is on each side. */
+    public static final ModelProperty<Map<Direction, ConnectorType>> TYPES = new ModelProperty<>();
+    /** The same as a hopper. */
+    private static final int MOVE_TICKS = 8;
+    /** How long to wait when there was nothing to move, and how long a scanned network is used. */
+    private static final int IDLE_TICKS = 20;
+
     private final Map<Direction, ConnectorSettings> settings = new EnumMap<>(Direction.class);
+    private final Map<Direction, Integer> cooldowns = new EnumMap<>(Direction.class);
+    private @Nullable StorageNetwork network;
+    private long networkTime;
 
     public ConnectorBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlocks.CONNECTOR_ENTITY.get(), pos, state);
@@ -34,17 +57,72 @@ public class ConnectorBlockEntity extends BlockEntity {
                 player -> this.settings.containsKey(side) && Container.stillValidBlockEntity(this, player));
     }
 
+    public ConnectorType type(Direction side) {
+        ConnectorSettings settings = this.settings.get(side);
+        return settings == null ? ConnectorType.STORAGE : settings.type();
+    }
+
+    public void setType(Direction side, ConnectorType type) {
+        this.settings(side).setType(type);
+        this.typesChanged();
+    }
+
     /** Called when the connector on this side is removed. */
     public void forget(Direction side) {
         this.settings.remove(side);
+        this.cooldowns.remove(side);
+        this.typesChanged();
+    }
+
+    private void typesChanged() {
         this.setChanged();
+        this.updateModel();
+    }
+
+    /** On the server this sends the types to players; on the client it draws the block again. */
+    private void updateModel() {
+        if (this.level != null) {
+            this.requestModelDataUpdate();
+            this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), Block.UPDATE_CLIENTS);
+        }
     }
 
     public void open(Player player, Direction side) {
+        ConnectorType type = this.type(side);
         player.openMenu(new SimpleMenuProvider(
                 (containerId, inventory, user) -> this.settings(side).createMenu(containerId, inventory),
-                Component.translatable("container.vanillanetwork.connector")));
+                Component.translatable(type.translationKey())), buffer -> buffer.writeEnum(type));
     }
+
+    // Moving items
+
+    public static void serverTick(Level level, BlockPos pos, BlockState state, ConnectorBlockEntity connector) {
+        connector.settings.forEach((side, settings) -> {
+            if (settings.type() == ConnectorType.STORAGE) {
+                return;
+            }
+            int cooldown = connector.cooldowns.getOrDefault(side, 0) - 1;
+            if (cooldown <= 0) {
+                boolean moved = settings.type() == ConnectorType.IMPORT
+                        ? ItemMover.importItem(level, pos, side, settings, connector::network)
+                        : ItemMover.exportItem(level, pos, side, settings, connector::network);
+                cooldown = moved ? MOVE_TICKS : IDLE_TICKS;
+            }
+            connector.cooldowns.put(side, cooldown);
+        });
+    }
+
+    /** The network around this block. It may be up to a second old, because large networks take time to scan. */
+    private StorageNetwork network() {
+        long now = this.level.getGameTime();
+        if (this.network == null || now - this.networkTime >= IDLE_TICKS) {
+            this.network = StorageNetwork.scan(this.level, this.worldPosition);
+            this.networkTime = now;
+        }
+        return this.network;
+    }
+
+    // Saving and syncing
 
     @Override
     public void onLoad() {
@@ -71,5 +149,37 @@ public class ConnectorBlockEntity extends BlockEntity {
         if (this.getBlockState().getBlock() instanceof LegacyConnectorBlock && input.getInt("mode").isPresent()) {
             this.settings(this.getBlockState().getValue(LegacyConnectorBlock.FACING).getOpposite()).load(input);
         }
+    }
+
+    /** Players only need the types, to draw the block. The rest is sent when they open the settings. */
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        CompoundTag tag = new CompoundTag();
+        if (this.getBlockState().getBlock() instanceof NetworkNode node) {
+            for (Direction side : node.connectorSides(this.getBlockState())) {
+                CompoundTag child = new CompoundTag();
+                child.putString("type", this.type(side).getSerializedName());
+                tag.put(side.getSerializedName(), child);
+            }
+        }
+        return tag;
+    }
+
+    @Override
+    public ClientboundBlockEntityDataPacket getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public void onDataPacket(Connection connection, ValueInput input) {
+        super.onDataPacket(connection, input);
+        this.updateModel();
+    }
+
+    @Override
+    public ModelData getModelData() {
+        Map<Direction, ConnectorType> types = new EnumMap<>(Direction.class);
+        this.settings.forEach((side, settings) -> types.put(side, settings.type()));
+        return ModelData.of(TYPES, types);
     }
 }

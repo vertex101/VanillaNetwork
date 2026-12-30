@@ -1,6 +1,7 @@
 package com.vanillanetwork.registry;
 
 import com.vanillanetwork.VanillaNetwork;
+import com.vanillanetwork.block.ConnectorType;
 import com.vanillanetwork.menu.ConnectorMenu;
 import com.vanillanetwork.menu.CraftingTerminalMenu;
 import com.vanillanetwork.menu.FillGridPayload;
@@ -13,6 +14,7 @@ import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -28,7 +30,8 @@ public final class ModMenus {
             MENUS.register("crafting_terminal", () -> new MenuType<>(CraftingTerminalMenu::new, FeatureFlags.VANILLA_SET));
 
     public static final DeferredHolder<MenuType<?>, MenuType<ConnectorMenu>> CONNECTOR =
-            MENUS.register("connector", () -> new MenuType<>(ConnectorMenu::new, FeatureFlags.VANILLA_SET));
+            MENUS.register("connector", () -> IMenuTypeExtension.create((containerId, inventory, buffer) ->
+                    new ConnectorMenu(containerId, inventory, buffer.readEnum(ConnectorType.class))));
 
     private ModMenus() {}
 

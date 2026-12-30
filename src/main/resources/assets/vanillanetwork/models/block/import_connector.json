@@ -1,0 +1,6 @@
+{
+  "parent": "vanillanetwork:block/connector",
+  "textures": {
+    "all": "vanillanetwork:block/import_connector"
+  }
+}

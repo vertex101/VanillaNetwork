@@ -4,6 +4,7 @@ import com.vanillanetwork.VanillaNetwork;
 import com.vanillanetwork.block.CableBlock;
 import com.vanillanetwork.block.ConnectorBlock;
 import com.vanillanetwork.block.ConnectorSide;
+import com.vanillanetwork.block.ConnectorType;
 import com.vanillanetwork.block.LegacyConnectorBlock;
 import com.vanillanetwork.block.TerminalBlock;
 import com.vanillanetwork.block.entity.ConnectorBlockEntity;
@@ -59,6 +60,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.FurnaceBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.BlockHitResult;
@@ -72,8 +74,8 @@ import net.neoforged.neoforge.transfer.item.ItemResource;
 @EventBusSubscriber(modid = VanillaNetwork.MOD_ID)
 public final class NetworkTests {
     private static final Map<String, Consumer<GameTestHelper>> TESTS = new LinkedHashMap<>();
-    /** Vanilla numbers the left mouse button 1. */
-    private static final int LEFT_CLICK = 1;
+    /** Menus number the left button 0 and the right one 1, unlike the mouse itself. */
+    private static final int LEFT_CLICK = 0;
     private static final BlockPos TERMINAL = new BlockPos(1, 1, 4);
 
     static {
@@ -118,6 +120,13 @@ public final class NetworkTests {
         TESTS.put("breaking_one_connector", NetworkTests::breakingOneConnector);
         TESTS.put("all_connectors_drop", NetworkTests::allConnectorsDrop);
         TESTS.put("old_connectors_convert", NetworkTests::oldConnectorsConvert);
+        TESTS.put("import_moves_into_storage", NetworkTests::importMovesIntoStorage);
+        TESTS.put("import_waits_for_room", NetworkTests::importWaitsForRoom);
+        TESTS.put("export_keeps_stock", NetworkTests::exportKeepsStock);
+        TESTS.put("furnace_runs_itself", NetworkTests::furnaceRunsItself);
+        TESTS.put("import_from_below_furnace", NetworkTests::importFromBelowFurnace);
+        TESTS.put("export_amounts", NetworkTests::exportAmounts);
+        TESTS.put("connector_types_are_kept", NetworkTests::connectorTypesAreKept);
         TESTS.put("blocks_drop_themselves", NetworkTests::blocksDropThemselves);
     }
 
@@ -438,6 +447,8 @@ public final class NetworkTests {
         ItemStack smelted = helper.getLevel().recipeAccess().getRecipeFor(RecipeType.SMELTING, mix, helper.getLevel())
                 .map(recipe -> recipe.value().assemble(mix)).orElse(ItemStack.EMPTY);
         expectStack(helper, smelted, binder, 1);
+        expectCraft(helper, ModBlocks.IMPORT_CONNECTOR.get(), 1, ModBlocks.CONNECTOR.asItem(), Items.HOPPER);
+        expectCraft(helper, ModBlocks.EXPORT_CONNECTOR.get(), 1, ModBlocks.CONNECTOR.asItem(), Items.DROPPER);
         expectCraft(helper, ModBlocks.CONNECTOR.asItem(), 4, Items.AIR, cu, Items.AIR, cu, Items.HOPPER, cu, Items.AIR, cu, Items.AIR);
         Item plank = Items.BIRCH_PLANKS;
         expectCraft(helper, ModBlocks.TERMINAL.asItem(), 1, plank, Items.GLASS, plank, cu, Items.REDSTONE, cu, plank, plank, plank);
@@ -600,7 +611,7 @@ public final class NetworkTests {
         expectStack(helper, menu.getSlot(0).getItem(), Items.DIAMOND, 1);
         helper.assertTrue(menu.getSlot(1).getItem().isEmpty(), "the same item should be listed once");
         for (ContainerInput input : ContainerInput.values()) {
-            for (int button : new int[] {0, LEFT_CLICK, 3, 40}) {
+            for (int button : new int[] {LEFT_CLICK, 1, 3, 40}) {
                 menu.clicked(0, button, input, player);
                 menu.setCarried(ItemStack.EMPTY.copy());
                 if (menu.getSlot(0).getItem().isEmpty()) {
@@ -723,6 +734,162 @@ public final class NetworkTests {
         helper.assertValueEqual(network.insert(helper.getLevel(), ItemResource.of(Items.STONE), 1), 0, "stone allowed nowhere");
         helper.assertValueEqual(container(helper, HUB.north()).countItem(Items.DIAMOND), 7, "diamonds in the north");
         helper.assertValueEqual(container(helper, HUB.south()).countItem(Items.DIRT), 9, "dirt in the south");
+        helper.succeed();
+    }
+
+    /** Puts a container next to the hub and joins it with the given connector. Returns the connector's settings screen. */
+    private static ConnectorMenu join(GameTestHelper helper, Player player, Direction side, Block container, Item connector) {
+        helper.setBlock(HUB.relative(side), container);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(connector));
+        place(helper, player, HUB.relative(side), side.getOpposite(), 0.5);
+        helper.assertTrue(player.getMainHandItem().isEmpty(), "the connector should be placed");
+        return connectorMenu(helper, HUB, side, player);
+    }
+
+    /** Storage to the north, and an import connector on a barrel to the south that lists cobblestone. */
+    private static void importMovesIntoStorage(GameTestHelper helper) {
+        cableLine(helper, 1);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        join(helper, player, Direction.NORTH, Blocks.CHEST, ModBlocks.CONNECTOR.asItem());
+        ConnectorMenu menu = join(helper, player, Direction.SOUTH, Blocks.BARREL, ModBlocks.IMPORT_CONNECTOR.get());
+        Container source = container(helper, HUB.south());
+        source.setItem(0, new ItemStack(Items.DIRT, 5));
+        source.setItem(3, new ItemStack(Items.COBBLESTONE, 3));
+        list(menu, Items.COBBLESTONE);
+        // Import containers are not storage, so the terminal must not show or fill them.
+        expect(helper, 1);
+        helper.runAfterDelay(12, () -> helper.assertTrue(source.countItem(Items.COBBLESTONE) > 0, "it should be no faster than a hopper"));
+        helper.runAfterDelay(38, () -> {
+            helper.assertValueEqual(container(helper, HUB.north()).countItem(Items.COBBLESTONE), 3, "imported");
+            helper.assertValueEqual(source.countItem(Items.COBBLESTONE), 0, "left behind");
+            helper.assertValueEqual(source.countItem(Items.DIRT), 5, "not listed");
+            helper.succeed();
+        });
+    }
+
+    private static void importWaitsForRoom(GameTestHelper helper) {
+        cableLine(helper, 1);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        join(helper, player, Direction.NORTH, Blocks.BARREL, ModBlocks.CONNECTOR.asItem());
+        Container storage = container(helper, HUB.north());
+        for (int slot = 0; slot < storage.getContainerSize(); slot++) {
+            storage.setItem(slot, new ItemStack(Items.DIRT, 64));
+        }
+        join(helper, player, Direction.SOUTH, Blocks.BARREL, ModBlocks.IMPORT_CONNECTOR.get());
+        container(helper, HUB.south()).setItem(0, new ItemStack(Items.COBBLESTONE, 10));
+        helper.runAfterDelay(30, () -> {
+            helper.assertValueEqual(container(helper, HUB.south()).countItem(Items.COBBLESTONE), 10, "waiting");
+            helper.assertItemEntityNotPresent(Items.COBBLESTONE);
+            helper.succeed();
+        });
+    }
+
+    private static void exportKeepsStock(GameTestHelper helper) {
+        cableLine(helper, 1);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        join(helper, player, Direction.NORTH, Blocks.CHEST, ModBlocks.CONNECTOR.asItem());
+        container(helper, HUB.north()).setItem(0, new ItemStack(Items.COAL, 20));
+        ConnectorMenu menu = join(helper, player, Direction.SOUTH, Blocks.BARREL, ModBlocks.EXPORT_CONNECTOR.get());
+        // Nothing is listed yet, so nothing may move.
+        helper.runAfterDelay(3, () -> {
+            helper.assertTrue(container(helper, HUB.south()).isEmpty(), "nothing is listed yet");
+            menu.getSlot(0).set(new ItemStack(Items.COAL, 2));
+        });
+        helper.runAfterDelay(39, () -> {
+            helper.assertValueEqual(container(helper, HUB.south()).countItem(Items.COAL), 2, "exported");
+            helper.assertValueEqual(container(helper, HUB.north()).countItem(Items.COAL), 18, "left in storage");
+            helper.succeed();
+        });
+    }
+
+    /** Ore and fuel go in, ingots come out, all with connectors: a furnace has other slots on each side. */
+    private static void furnaceRunsItself(GameTestHelper helper) {
+        BlockPos furnace = HUB.south();
+        cableLine(helper, 1);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        join(helper, player, Direction.NORTH, Blocks.CHEST, ModBlocks.CONNECTOR.asItem());
+        Container storage = container(helper, HUB.north());
+        storage.setItem(0, new ItemStack(Items.COAL, 5));
+        storage.setItem(1, new ItemStack(Items.RAW_IRON, 5));
+        join(helper, player, Direction.SOUTH, Blocks.FURNACE, ModBlocks.EXPORT_CONNECTOR.get()).getSlot(0).set(new ItemStack(Items.COAL, 1));
+        helper.setBlock(HUB.above(), ModBlocks.CABLE.get());
+        helper.setBlock(furnace.above(), ModBlocks.CABLE.get());
+        helper.setBlock(HUB.above().south(), ModBlocks.CABLE.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.EXPORT_CONNECTOR.get()));
+        place(helper, player, furnace, Direction.UP, 0.5);
+        connectorMenu(helper, furnace.above(), Direction.DOWN, player).getSlot(0).set(new ItemStack(Items.RAW_IRON, 1));
+        helper.runAfterDelay(35, () -> {
+            var blockEntity = (Container) helper.getLevel().getBlockEntity(helper.absolutePos(furnace));
+            expectStack(helper, blockEntity.getItem(0), Items.RAW_IRON, 1);
+            helper.assertTrue(storage.countItem(Items.COAL) < 5, "fuel should arrive through the side");
+            helper.assertValueEqual(helper.getLevel().getBlockState(helper.absolutePos(furnace)).getValue(FurnaceBlock.LIT), true, "furnace lit");
+            helper.succeed();
+        });
+    }
+
+    /** Like a hopper, an import connector below a furnace takes what is finished and leaves the rest. */
+    private static void importFromBelowFurnace(GameTestHelper helper) {
+        cableLine(helper, 1);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        join(helper, player, Direction.NORTH, Blocks.CHEST, ModBlocks.CONNECTOR.asItem());
+        join(helper, player, Direction.UP, Blocks.FURNACE, ModBlocks.IMPORT_CONNECTOR.get());
+        var furnace = (Container) helper.getLevel().getBlockEntity(helper.absolutePos(HUB.above()));
+        furnace.setItem(1, new ItemStack(Items.COAL, 4));
+        furnace.setItem(2, new ItemStack(Items.IRON_INGOT, 3));
+        helper.runAfterDelay(38, () -> {
+            helper.assertValueEqual(container(helper, HUB.north()).countItem(Items.IRON_INGOT), 3, "ingots imported");
+            expectStack(helper, furnace.getItem(1), Items.COAL, 4);
+            helper.succeed();
+        });
+    }
+
+    private static void exportAmounts(GameTestHelper helper) {
+        cableLine(helper, 1);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        ConnectorMenu menu = join(helper, player, Direction.SOUTH, Blocks.BARREL, ModBlocks.EXPORT_CONNECTOR.get());
+        int rightClick = 1;
+        menu.setCarried(new ItemStack(Items.COAL, 20));
+        menu.clicked(0, LEFT_CLICK, ContainerInput.PICKUP, player);
+        expectStack(helper, menu.getSlot(0).getItem(), Items.COAL, 20);
+        menu.clicked(0, rightClick, ContainerInput.PICKUP, player);
+        expectStack(helper, menu.getSlot(0).getItem(), Items.COAL, 21);
+        menu.clicked(1, rightClick, ContainerInput.PICKUP, player);
+        expectStack(helper, menu.getSlot(1).getItem(), Items.COAL, 1);
+        expectStack(helper, menu.getCarried(), Items.COAL, 20);
+        menu.setCarried(ItemStack.EMPTY);
+        menu.clicked(0, rightClick, ContainerInput.PICKUP, player);
+        expectStack(helper, menu.getSlot(0).getItem(), Items.COAL, 20);
+        menu.clicked(1, rightClick, ContainerInput.PICKUP, player);
+        helper.assertTrue(menu.getSlot(1).getItem().isEmpty(), "one less than one is none");
+        helper.assertTrue(menu.getCarried().isEmpty(), "copies must not be picked up");
+        helper.assertFalse(menu.clickMenuButton(player, ConnectorMenu.BUTTON_MODE), "export connectors have no modes");
+        helper.succeed();
+    }
+
+    /** Types must survive saving, reach players, and decide what drops. */
+    private static void connectorTypesAreKept(GameTestHelper helper) {
+        cableLine(helper, 1);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        join(helper, player, Direction.NORTH, Blocks.BARREL, ModBlocks.CONNECTOR.asItem());
+        join(helper, player, Direction.SOUTH, Blocks.BARREL, ModBlocks.IMPORT_CONNECTOR.get());
+        join(helper, player, Direction.EAST, Blocks.BARREL, ModBlocks.EXPORT_CONNECTOR.get());
+        BlockPos pos = helper.absolutePos(HUB);
+        var level = helper.getLevel();
+        var entity = level.getBlockEntity(pos);
+        for (CompoundTag tag : new CompoundTag[] {entity.saveWithFullMetadata(level.registryAccess()), entity.getUpdateTag(level.registryAccess())}) {
+            tag.putString("id", "vanillanetwork:connector");
+            var loaded = (ConnectorBlockEntity) BlockEntity.loadStatic(pos, level.getBlockState(pos), tag, level.registryAccess());
+            helper.assertValueEqual(loaded.type(Direction.NORTH), ConnectorType.STORAGE, "north");
+            helper.assertValueEqual(loaded.type(Direction.SOUTH), ConnectorType.IMPORT, "south");
+            helper.assertValueEqual(loaded.type(Direction.EAST), ConnectorType.EXPORT, "east");
+        }
+        breakSide(helper, player, Direction.SOUTH);
+        helper.assertItemEntityCountIs(ModBlocks.IMPORT_CONNECTOR.get(), HUB, 2.0, 1);
+        level.destroyBlock(pos, true);
+        helper.assertItemEntityCountIs(ModBlocks.IMPORT_CONNECTOR.get(), HUB, 2.0, 1);
+        helper.assertItemEntityCountIs(ModBlocks.EXPORT_CONNECTOR.get(), HUB, 2.0, 1);
+        helper.assertItemEntityCountIs(ModBlocks.CONNECTOR.asItem(), HUB, 2.0, 1);
+        helper.assertItemEntityCountIs(ModBlocks.CABLE.asItem(), HUB, 2.0, 1);
         helper.succeed();
     }
 

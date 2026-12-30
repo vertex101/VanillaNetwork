@@ -180,7 +180,23 @@ public final class VisualCheck {
                         && ModBlocks.CONNECTOR.get().connectorSides(hub).size() == 3);
                 shoot(minecraft, "11_hub_after_breaking");
             }
-            case 330 -> minecraft.stop();
+            case 326 -> onServer(minecraft, player -> connectorsAt(player, hub()).open(player, Direction.WEST));
+            case 336 -> {
+                click(minecraft, 8, 148, InputConstants.MOD_SHIFT);
+                release(minecraft, 8, 148);
+            }
+            case 344 -> shoot(minecraft, "12_import");
+            case 345 -> minecraft.gui.screen().onClose();
+            case 347 -> onServer(minecraft, player -> connectorsAt(player, hub()).open(player, Direction.DOWN));
+            case 357 -> {
+                click(minecraft, 26, 148, InputConstants.MOD_SHIFT);
+                release(minecraft, 26, 148);
+            }
+            case 365 -> {
+                report("export amount", minecraft.player.containerMenu.getSlot(0).getItem().getCount() == 64);
+                shoot(minecraft, "13_export");
+            }
+            case 370 -> minecraft.stop();
             default -> {}
         }
     }
@@ -252,6 +268,10 @@ public final class VisualCheck {
         player.teleportTo(level, origin.getX() + 1.5, origin.getY() + 2.2, origin.getZ() - 3.5, Set.of(), 0.0F, 30.0F, true);
     }
 
+    private static ConnectorBlockEntity connectorsAt(ServerPlayer player, BlockPos pos) {
+        return (ConnectorBlockEntity) player.level().getBlockEntity(pos);
+    }
+
     private static BlockPos hub() {
         return origin.offset(0, 1, -12);
     }
@@ -265,7 +285,10 @@ public final class VisualCheck {
             BlockPos container = hub().relative(side);
             level.setBlockAndUpdate(container, (side == Direction.WEST ? Blocks.CHEST : Blocks.BARREL).defaultBlockState());
             Direction face = side.getOpposite();
-            connectors.useOn(new UseOnContext(level, player, InteractionHand.MAIN_HAND, connectors,
+            // One of each type, so that the picture shows them side by side.
+            ItemStack stack = side == Direction.WEST ? new ItemStack(ModBlocks.IMPORT_CONNECTOR.get())
+                    : side == Direction.DOWN ? new ItemStack(ModBlocks.EXPORT_CONNECTOR.get()) : connectors;
+            stack.useOn(new UseOnContext(level, player, InteractionHand.MAIN_HAND, stack,
                     new BlockHitResult(Vec3.atCenterOf(container).relative(face, 0.5), face, container, false)));
         }
         // Looking down at the panel on the east side, past the cable.

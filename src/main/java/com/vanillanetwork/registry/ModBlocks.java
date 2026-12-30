@@ -3,6 +3,8 @@ package com.vanillanetwork.registry;
 import com.vanillanetwork.VanillaNetwork;
 import com.vanillanetwork.block.CableBlock;
 import com.vanillanetwork.block.ConnectorBlock;
+import com.vanillanetwork.block.ConnectorItem;
+import com.vanillanetwork.block.ConnectorType;
 import com.vanillanetwork.block.CraftingTerminalBlock;
 import com.vanillanetwork.block.LegacyConnectorBlock;
 import com.vanillanetwork.block.TerminalBlock;
@@ -14,6 +16,7 @@ import net.minecraft.world.level.material.MapColor;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 public final class ModBlocks {
@@ -33,6 +36,13 @@ public final class ModBlocks {
     public static final DeferredBlock<CraftingTerminalBlock> CRAFTING_TERMINAL = BLOCKS.registerBlock("crafting_terminal", CraftingTerminalBlock::new,
             p -> p.mapColor(MapColor.WOOD).strength(2.5F).sound(SoundType.WOOD).ignitedByLava());
 
+    public static final DeferredItem<ConnectorItem> CONNECTOR_ITEM = ITEMS.registerItem("connector",
+            p -> new ConnectorItem(CONNECTOR.get(), ConnectorType.STORAGE, p.useBlockDescriptionPrefix()));
+    public static final DeferredItem<ConnectorItem> IMPORT_CONNECTOR = ITEMS.registerItem("import_connector",
+            p -> new ConnectorItem(CONNECTOR.get(), ConnectorType.IMPORT, p));
+    public static final DeferredItem<ConnectorItem> EXPORT_CONNECTOR = ITEMS.registerItem("export_connector",
+            p -> new ConnectorItem(CONNECTOR.get(), ConnectorType.EXPORT, p));
+
     private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, VanillaNetwork.MOD_ID);
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ConnectorBlockEntity>> CONNECTOR_ENTITY =
@@ -40,7 +50,6 @@ public final class ModBlocks {
 
     static {
         ITEMS.registerSimpleBlockItem(CABLE);
-        ITEMS.registerSimpleBlockItem("connector", CONNECTOR);
         ITEMS.registerSimpleBlockItem(TERMINAL);
         ITEMS.registerSimpleBlockItem(CRAFTING_TERMINAL);
     }

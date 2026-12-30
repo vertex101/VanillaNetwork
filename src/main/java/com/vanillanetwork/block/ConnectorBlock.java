@@ -1,5 +1,6 @@
 package com.vanillanetwork.block;
 
+import com.vanillanetwork.VanillaNetwork;
 import com.vanillanetwork.block.entity.ConnectorBlockEntity;
 import com.vanillanetwork.network.NetworkNode;
 import com.vanillanetwork.registry.ModBlocks;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -26,12 +28,16 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -50,6 +56,7 @@ public class ConnectorBlock extends Block implements EntityBlock, NetworkNode {
     /** Whether a cable was here first. It is given back once the connectors are gone. */
     public static final BooleanProperty CABLE = BooleanProperty.create("cable");
 
+    private static final Identifier CONNECTOR_DROPS = Identifier.fromNamespaceAndPath(VanillaNetwork.MOD_ID, "connectors");
     private static final double PANEL_THICKNESS = 2.0 / 16.0;
     private static final double PANEL_RADIUS = 6.0 / 16.0;
     private static final double CABLE_RADIUS = 2.0 / 16.0;
@@ -163,7 +170,7 @@ public class ConnectorBlock extends Block implements EntityBlock, NetworkNode {
 
     /** Whether the player is placing a connector that fits into the cable or connectors at the clicked position. */
     static boolean canAddConnector(BlockPlaceContext context) {
-        return context.getItemInHand().is(ModBlocks.CONNECTOR.asItem()) && sideForPlacement(context) != null;
+        return context.getItemInHand().getItem() instanceof ConnectorItem && sideForPlacement(context) != null;
     }
 
     /** The side a new connector goes on, or null if there is no sensible one. */
@@ -256,10 +263,7 @@ public class ConnectorBlock extends Block implements EntityBlock, NetworkNode {
     @Override
     public boolean onDestroyedByPlayer(
             BlockState state, Level level, BlockPos pos, Player player, ItemStack toolStack, boolean willHarvest, FluidState fluid) {
-        HitResult hit = player.pick(player.blockInteractionRange() + 1.0, 1.0F, false);
-        Direction side = hit instanceof BlockHitResult blockHit && blockHit.getType() == HitResult.Type.BLOCK && blockHit.getBlockPos().equals(pos)
-                ? this.connectorAt(state, hit.getLocation().subtract(Vec3.atLowerCornerOf(pos)))
-                : null;
+        Direction side = this.targetedConnector(state, pos, player);
         boolean isLast = this.connectorSides(state).size() == 1;
         if (side == null || isLast && !state.getValue(CABLE)) {
             return super.onDestroyedByPlayer(state, level, pos, player, toolStack, willHarvest, fluid);
@@ -268,15 +272,54 @@ public class ConnectorBlock extends Block implements EntityBlock, NetworkNode {
         BlockState remaining = isLast
                 ? ModBlocks.CABLE.get().withLinks(ModBlocks.CABLE.get().defaultBlockState(), level, pos)
                 : this.withLinks(state.setValue(SIDES.get(side), ConnectorSide.NONE), level, pos);
+        ItemStack drop = new ItemStack(typeAt(level.getBlockEntity(pos), side).item());
         if (level.getBlockEntity(pos) instanceof ConnectorBlockEntity connector) {
             connector.forget(side);
         }
         level.setBlock(pos, remaining, Block.UPDATE_ALL_IMMEDIATE);
         if (willHarvest) {
-            popResource(level, pos, new ItemStack(this));
+            popResource(level, pos, drop);
         }
         // The block itself is still there, so the usual drops must not happen.
         return false;
+    }
+
+    private @Nullable Direction targetedConnector(BlockState state, BlockPos pos, Player player) {
+        HitResult hit = player.pick(player.blockInteractionRange() + 1.0, 1.0F, false);
+        return hit instanceof BlockHitResult blockHit && blockHit.getType() == HitResult.Type.BLOCK && blockHit.getBlockPos().equals(pos)
+                ? this.connectorAt(state, hit.getLocation().subtract(Vec3.atLowerCornerOf(pos)))
+                : null;
+    }
+
+    private static ConnectorType typeAt(@Nullable BlockEntity blockEntity, Direction side) {
+        return blockEntity instanceof ConnectorBlockEntity connector ? connector.type(side) : ConnectorType.STORAGE;
+    }
+
+    /** The loot table asks for the connectors, because only the block entity knows their types. */
+    @Override
+    protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
+        BlockEntity blockEntity = params.getOptionalParameter(LootContextParams.BLOCK_ENTITY);
+        return super.getDrops(state, params.withDynamicDrop(CONNECTOR_DROPS,
+                output -> this.connectorSides(state).forEach(side -> output.accept(new ItemStack(typeAt(blockEntity, side).item())))));
+    }
+
+    /** Picking the block gives the connector the player looks at. */
+    @Override
+    public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData, Player player) {
+        Direction side = this.targetedConnector(state, pos, player);
+        if (side == null && this.connectorSides(state).size() == 1) {
+            side = this.connectorSides(state).getFirst();
+        }
+        return side == null ? new ItemStack(this) : new ItemStack(typeAt(level.getBlockEntity(pos), side).item());
+    }
+
+    @Override
+    public <T extends BlockEntity> @Nullable BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide() || type != ModBlocks.CONNECTOR_ENTITY.get()) {
+            return null;
+        }
+        return (tickingLevel, pos, tickingState, blockEntity) ->
+                ConnectorBlockEntity.serverTick(tickingLevel, pos, tickingState, (ConnectorBlockEntity) blockEntity);
     }
 
     // Shape
