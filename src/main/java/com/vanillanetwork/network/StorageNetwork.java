@@ -173,6 +173,24 @@ public record StorageNetwork(List<Container> containers) {
         return extracted;
     }
 
+    /** How many of exactly this item are stored. */
+    public long count(Level level, ItemResource resource) {
+        long count = 0;
+        for (ResourceHandler<ItemResource> handler : this.handlers(level, null)) {
+            for (int slot = 0; slot < handler.size(); slot++) {
+                if (handler.getResource(slot).equals(resource)) {
+                    count += handler.getAmountAsLong(slot);
+                }
+            }
+        }
+        return count;
+    }
+
+    /** Whether the container at this position is part of the storage. */
+    public boolean contains(Level level, BlockPos pos) {
+        return this.containersExcept(level, pos).size() < this.containers.size();
+    }
+
     /** Every stored variant of an item, such as swords with different damage, outside the container at {@code except}. */
     public Set<ItemResource> find(Level level, Item item, BlockPos except) {
         Set<ItemResource> found = new LinkedHashSet<>();

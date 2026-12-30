@@ -55,11 +55,15 @@ public final class ModMenus {
                     if (menu != null) {
                         menu.fillGrid(payload.options(), payload.max());
                     }
+                    ConnectorMenu connector = usableMenu(ConnectorMenu.class, context.player(), payload.containerId());
+                    if (connector != null) {
+                        connector.setRecipe(payload.options());
+                    }
                 });
     }
 
     /** The player's open menu if a request may use it, or null. The request may be late, or from a modified client. */
-    private static <T extends TerminalMenu> @Nullable T usableMenu(Class<T> type, Player player, int containerId) {
+    private static <T extends AbstractContainerMenu> @Nullable T usableMenu(Class<T> type, Player player, int containerId) {
         AbstractContainerMenu menu = player.containerMenu;
         return type.isInstance(menu) && menu.containerId == containerId && !player.isSpectator() && menu.stillValid(player)
                 ? type.cast(menu) : null;

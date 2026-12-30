@@ -11,7 +11,8 @@ Put a connector on each chest or barrel, join them with cable, and open a termin
 - **Crafting terminal.** Craft straight from your storage. The grid refills itself from the network after each craft.
 - **Filters and priorities.** Decide what each container may be given and which ones fill first.
 - **Import and export connectors.** Move items in and out of furnaces, farms and other containers automatically, at the speed of a hopper.
-- **JEI support (optional).** Press + on a recipe to fill the crafting grid from your network.
+- **Simple autocrafting.** A Crafter Connector keeps a vanilla Crafter supplied and stops when you have enough.
+- **JEI support (optional).** Press + on a recipe to fill the crafting grid from your network, or to set a Crafter Connector's recipe.
 - **No power, and no cost to run.**
 
 ## Getting started
@@ -32,6 +33,8 @@ Put a connector on each chest or barrel, join them with cable, and open a termin
 | Network Connector | Hopper in the center, a copper ingot on each of its 4 sides | 4 |
 | Import Connector | Network Connector and a hopper (any arrangement) | 1 |
 | Export Connector | Network Connector and a dropper (any arrangement) | 1 |
+| Crafter Connector | Network Connector, redstone dust and a crafting table (any arrangement) | 1 |
+| Redstone Upgrade | Redstone repeater, redstone torch and a copper ingot (any arrangement) | 1 |
 | Network Terminal | 5 planks, 2 copper ingots, 1 glass, 1 redstone dust | 1 |
 | Crafting Terminal | Network Terminal and a crafting table | 1 |
 
@@ -49,6 +52,16 @@ Filters never hide items or stop you taking them out.
 To run a furnace, use an export connector on top for what you want to smelt, another on the side for fuel, and an import connector below for the results.
 
 Containers with only an import or export connector don't show up in the terminal.
+
+## Autocrafting
+
+1. Put a chest or barrel at the front of a vanilla Crafter to catch the results.
+2. Put a **Crafter Connector (gray)** on any other side of the Crafter. Open it, lay out a recipe, and choose how many to keep.
+3. Put an Import Connector on the chest or barrel, so the results go into your network.
+
+The connector loads one full set of ingredients at a time, and each redstone pulse crafts one set. Use a **Redstone Upgrade** on the connector and it sends the pulse itself, once for every set it loads.
+
+It uses exactly the items you laid out, so named or enchanted ones are safe. Ingredients that must be crafted first need their own Crafter.
 
 ## Good to know
 

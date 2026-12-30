@@ -43,6 +43,9 @@ public final class ModBlocks {
     public static final DeferredItem<ConnectorItem> EXPORT_CONNECTOR = ITEMS.registerItem("export_connector",
             p -> new ConnectorItem(CONNECTOR.get(), ConnectorType.EXPORT, p));
 
+    public static final DeferredItem<ConnectorItem> CRAFTER_CONNECTOR = ITEMS.registerItem("crafter_connector",
+            p -> new ConnectorItem(CONNECTOR.get(), ConnectorType.CRAFTER, p));
+
     private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, VanillaNetwork.MOD_ID);
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ConnectorBlockEntity>> CONNECTOR_ENTITY =

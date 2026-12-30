@@ -3,7 +3,13 @@ package com.vanillanetwork.menu;
 import com.vanillanetwork.block.ConnectorType;
 import com.vanillanetwork.block.entity.ConnectorSettings;
 import com.vanillanetwork.block.entity.ConnectorSettings.Mode;
+import com.vanillanetwork.block.entity.CrafterStatus;
+import com.vanillanetwork.network.CrafterFeeder;
 import com.vanillanetwork.registry.ModMenus;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -14,35 +20,60 @@ import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import org.jspecify.annotations.Nullable;
 
-/** Settings of a connector. The filter slots only copy items; the player always keeps the real ones. */
+/**
+ * Settings of a connector. The filter slots only copy items; the player always keeps the real ones.
+ * For a crafter connector they form the crafting grid of its recipe.
+ */
 public class ConnectorMenu extends AbstractContainerMenu {
     public static final int BUTTON_MODE = 0;
     public static final int BUTTON_LOWER = 1;
     public static final int BUTTON_RAISE = 2;
+    /** With shift held; only for the stock of a crafter connector. */
+    public static final int BUTTON_LOWER_MORE = 3;
+    public static final int BUTTON_RAISE_MORE = 4;
+    private static final int MORE = 16;
     /** Menus number the buttons differently from the mouse: left is 0 and right is 1. */
     private static final int RIGHT_CLICK = 1;
     private static final int FILTER_SIZE = ConnectorSettings.FILTER_SIZE;
 
     private final ConnectorType type;
+    private final Player player;
+    private final @Nullable ConnectorSettings connector;
     private final Container filter;
-    private final ContainerData settings;
+    private final ContainerData data;
+    private final Container result = new SimpleContainer(1);
 
     /** Client side. */
     public ConnectorMenu(int containerId, Inventory inventory, ConnectorType type) {
-        this(containerId, inventory, type, new SimpleContainer(FILTER_SIZE), new SimpleContainerData(2));
+        this(containerId, inventory, type, null, new SimpleContainer(FILTER_SIZE), new SimpleContainerData(ConnectorSettings.DATA_SIZE));
     }
 
-    public ConnectorMenu(int containerId, Inventory inventory, ConnectorType type, Container filter, ContainerData settings) {
+    /** Server side. */
+    public ConnectorMenu(int containerId, Inventory inventory, ConnectorSettings connector) {
+        this(containerId, inventory, connector.type(), connector, connector.filter(), connector.data());
+    }
+
+    private ConnectorMenu(int containerId, Inventory inventory, ConnectorType type, @Nullable ConnectorSettings connector,
+            Container filter, ContainerData data) {
         super(ModMenus.CONNECTOR.get(), containerId);
         this.type = type;
+        this.player = inventory.player;
+        this.connector = connector;
         this.filter = filter;
-        this.settings = settings;
+        this.data = data;
         for (int slot = 0; slot < FILTER_SIZE; slot++) {
-            this.addSlot(new FilterSlot(filter, slot, 8 + slot * 18, 20));
+            this.addSlot(type == ConnectorType.CRAFTER
+                    ? new FilterSlot(filter, slot, 8 + slot % 3 * 18, 18 + slot / 3 * 18)
+                    : new FilterSlot(filter, slot, 8 + slot * 18, 20));
         }
         this.addStandardInventorySlots(inventory, 8, 90);
-        this.addDataSlots(settings);
+        if (type == ConnectorType.CRAFTER) {
+            this.addSlot(new FilterSlot(this.result, 0, 98, 18));
+        }
+        this.addDataSlots(data);
     }
 
     public ConnectorType type() {
@@ -50,11 +81,28 @@ public class ConnectorMenu extends AbstractContainerMenu {
     }
 
     public Mode mode() {
-        return Mode.byIndex(this.settings.get(0));
+        return Mode.byIndex(this.data.get(ConnectorSettings.DATA_MODE));
     }
 
     public int priority() {
-        return this.settings.get(1);
+        return this.data.get(ConnectorSettings.DATA_PRIORITY);
+    }
+
+    /** How many of its result a crafter connector keeps. */
+    public int stock() {
+        return this.data.get(ConnectorSettings.DATA_STOCK);
+    }
+
+    public CrafterStatus status() {
+        return CrafterStatus.byIndex(this.data.get(ConnectorSettings.DATA_STATUS));
+    }
+
+    public boolean isUpgraded() {
+        return this.data.get(ConnectorSettings.DATA_UPGRADED) != 0;
+    }
+
+    public ItemStack result() {
+        return this.result.getItem(0);
     }
 
     public boolean isFilterEmpty() {
@@ -62,18 +110,32 @@ public class ConnectorMenu extends AbstractContainerMenu {
     }
 
     @Override
-    public boolean clickMenuButton(Player player, int buttonId) {
-        // The other types have fewer buttons.
-        if (this.type == ConnectorType.EXPORT || this.type == ConnectorType.IMPORT && buttonId != BUTTON_MODE) {
-            return false;
+    public void broadcastChanges() {
+        if (this.type == ConnectorType.CRAFTER && this.connector != null && this.player.level() instanceof ServerLevel level) {
+            this.result.setItem(0, CrafterFeeder.result(level, this.connector.recipe()));
         }
-        switch (buttonId) {
-            case BUTTON_MODE -> this.settings.set(0, this.nextMode().ordinal());
-            case BUTTON_LOWER -> this.settings.set(1, Math.max(this.priority() - 1, -ConnectorSettings.MAX_PRIORITY));
-            case BUTTON_RAISE -> this.settings.set(1, Math.min(this.priority() + 1, ConnectorSettings.MAX_PRIORITY));
-            default -> {
-                return false;
-            }
+        super.broadcastChanges();
+    }
+
+    @Override
+    public boolean clickMenuButton(Player player, int buttonId) {
+        int change = switch (buttonId) {
+            case BUTTON_LOWER -> -1;
+            case BUTTON_RAISE -> 1;
+            case BUTTON_LOWER_MORE -> -MORE;
+            case BUTTON_RAISE_MORE -> MORE;
+            default -> 0;
+        };
+        boolean single = Math.abs(change) == 1;
+        // Not every type has every button. The settings keep the values within their limits.
+        if (buttonId == BUTTON_MODE && (this.type == ConnectorType.STORAGE || this.type == ConnectorType.IMPORT)) {
+            this.data.set(ConnectorSettings.DATA_MODE, this.nextMode().ordinal());
+        } else if (single && this.type == ConnectorType.STORAGE) {
+            this.data.set(ConnectorSettings.DATA_PRIORITY, this.priority() + change);
+        } else if (change != 0 && this.type == ConnectorType.CRAFTER) {
+            this.data.set(ConnectorSettings.DATA_STOCK, this.stock() + change);
+        } else {
+            return false;
         }
         return true;
     }
@@ -88,14 +150,34 @@ public class ConnectorMenu extends AbstractContainerMenu {
     }
 
     /**
+     * Sets a crafter connector's recipe.
+     *
+     * @param options the acceptable items for each grid slot, of which the most plentiful is used
+     */
+    public void setRecipe(List<List<ItemResource>> options) {
+        if (this.type != ConnectorType.CRAFTER || this.connector == null) {
+            return;
+        }
+        // A recipe may be set up before there is anything to craft it with, so count every option as available.
+        Map<ItemResource, Long> available = new HashMap<>();
+        options.forEach(slot -> slot.forEach(item -> available.put(item, (long) FILTER_SIZE)));
+        this.connector.storedItems().forEach(stored -> available.computeIfPresent(stored.resource(), (item, count) -> count + stored.count()));
+        GridPlan plan = GridPlan.of(options, available);
+        for (int slot = 0; slot < FILTER_SIZE; slot++) {
+            ItemResource item = slot < plan.slots().size() ? plan.slots().get(slot).orElse(ItemResource.EMPTY) : ItemResource.EMPTY;
+            this.filter.setItem(slot, item.isEmpty() ? ItemStack.EMPTY : item.toStack(1));
+        }
+        this.broadcastChanges();
+    }
+
+    /**
      * Clicking a filter slot lists the held item, or clears the slot with an empty cursor. For an export connector
      * the amount counts too: a left click copies the whole stack, and right clicks change it by one.
      */
     @Override
     public void clicked(int slotIndex, int buttonNum, ContainerInput input, Player player) {
-        if (slotIndex >= 0 && slotIndex < FILTER_SIZE) {
-            if (input == ContainerInput.PICKUP || input == ContainerInput.QUICK_MOVE) {
-                Slot slot = this.slots.get(slotIndex);
+        if (slotIndex >= 0 && slotIndex < this.slots.size() && this.slots.get(slotIndex) instanceof FilterSlot slot) {
+            if (slot.container == this.filter && (input == ContainerInput.PICKUP || input == ContainerInput.QUICK_MOVE)) {
                 slot.set(this.type == ConnectorType.EXPORT ? this.stackToKeep(slot.getItem(), buttonNum) : this.getCarried().copyWithCount(1));
             }
             // Every other kind of click would treat the copy as a real item.
@@ -116,11 +198,13 @@ public class ConnectorMenu extends AbstractContainerMenu {
         return carried.copyWithCount(same ? Math.min(listed.getCount() + 1, carried.getMaxStackSize()) : 1);
     }
 
-    /** Shift-click lists the item without moving it. */
+    /** Shift-click lists the item without moving it. A recipe may need the same item more than once. */
     @Override
     public ItemStack quickMoveStack(Player player, int slotIndex) {
         ItemStack stack = this.slots.get(slotIndex).getItem();
-        if (slotIndex >= FILTER_SIZE && !stack.isEmpty() && !this.filter.hasAnyMatching(listed -> listed.is(stack.getItem()))) {
+        boolean isInventory = !(this.slots.get(slotIndex) instanceof FilterSlot);
+        if (isInventory && !stack.isEmpty()
+                && (this.type == ConnectorType.CRAFTER || !this.filter.hasAnyMatching(listed -> listed.is(stack.getItem())))) {
             for (int slot = 0; slot < FILTER_SIZE; slot++) {
                 if (this.filter.getItem(slot).isEmpty()) {
                     this.filter.setItem(slot, this.type == ConnectorType.EXPORT ? stack.copy() : stack.copyWithCount(1));

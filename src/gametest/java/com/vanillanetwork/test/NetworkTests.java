@@ -9,6 +9,7 @@ import com.vanillanetwork.block.LegacyConnectorBlock;
 import com.vanillanetwork.block.TerminalBlock;
 import com.vanillanetwork.block.entity.ConnectorBlockEntity;
 import com.vanillanetwork.block.entity.ConnectorSettings;
+import com.vanillanetwork.block.entity.CrafterStatus;
 import com.vanillanetwork.client.ItemSearch;
 import com.vanillanetwork.menu.ConnectorMenu;
 import com.vanillanetwork.menu.CraftingTerminalMenu;
@@ -32,6 +33,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.FrontAndTop;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.FunctionGameTestInstance;
@@ -62,6 +64,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.FurnaceBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.CrafterBlockEntity;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -127,6 +131,15 @@ public final class NetworkTests {
         TESTS.put("import_from_below_furnace", NetworkTests::importFromBelowFurnace);
         TESTS.put("export_amounts", NetworkTests::exportAmounts);
         TESTS.put("connector_types_are_kept", NetworkTests::connectorTypesAreKept);
+        TESTS.put("crafter_waits_for_redstone", NetworkTests::crafterWaitsForRedstone);
+        TESTS.put("crafter_pulses_once_per_set", NetworkTests::crafterPulsesOncePerSet);
+        TESTS.put("crafter_stops_at_stock", NetworkTests::crafterStopsAtStock);
+        TESTS.put("crafter_needs_all_ingredients", NetworkTests::crafterNeedsAllIngredients);
+        TESTS.put("crafter_needs_room", NetworkTests::crafterNeedsRoom);
+        TESTS.put("crafter_leaves_other_items_alone", NetworkTests::crafterLeavesOtherItemsAlone);
+        TESTS.put("crafter_loop", NetworkTests::crafterLoop);
+        TESTS.put("crafter_settings", NetworkTests::crafterSettings);
+        TESTS.put("upgrade_is_kept_and_returned", NetworkTests::upgradeIsKeptAndReturned);
         TESTS.put("blocks_drop_themselves", NetworkTests::blocksDropThemselves);
     }
 
@@ -142,7 +155,7 @@ public final class NetworkTests {
         var environment = event.registerEnvironment(id("default"));
         TESTS.keySet().forEach(name -> event.registerTest(id(name), new FunctionGameTestInstance(
                 ResourceKey.create(Registries.TEST_FUNCTION, id(name)),
-                new TestData<>(environment, id("test_area"), 40, 1, true))));
+                new TestData<>(environment, id("test_area"), 100, 1, true))));
     }
 
     private static void findsContainers(GameTestHelper helper) {
@@ -449,6 +462,8 @@ public final class NetworkTests {
         expectStack(helper, smelted, binder, 1);
         expectCraft(helper, ModBlocks.IMPORT_CONNECTOR.get(), 1, ModBlocks.CONNECTOR.asItem(), Items.HOPPER);
         expectCraft(helper, ModBlocks.EXPORT_CONNECTOR.get(), 1, ModBlocks.CONNECTOR.asItem(), Items.DROPPER);
+        expectCraft(helper, ModBlocks.CRAFTER_CONNECTOR.get(), 1, ModBlocks.CONNECTOR.asItem(), Items.REDSTONE, Items.CRAFTING_TABLE);
+        expectCraft(helper, ModItems.REDSTONE_UPGRADE.get(), 1, Items.REPEATER, Items.REDSTONE_TORCH, cu);
         expectCraft(helper, ModBlocks.CONNECTOR.asItem(), 4, Items.AIR, cu, Items.AIR, cu, Items.HOPPER, cu, Items.AIR, cu, Items.AIR);
         Item plank = Items.BIRCH_PLANKS;
         expectCraft(helper, ModBlocks.TERMINAL.asItem(), 1, plank, Items.GLASS, plank, cu, Items.REDSTONE, cu, plank, plank, plank);
@@ -894,6 +909,244 @@ public final class NetworkTests {
     }
 
     /** Makes the player look at a side of the hub from above and break what is there. */
+    private static final BlockPos CRAFTER = HUB.south();
+    private static final BlockPos OUTPUT = CRAFTER.south();
+
+    /** Storage with planks to the north, and to the south a Crafter that makes sticks into a barrel. */
+    private static ConnectorMenu buildCrafter(GameTestHelper helper, Player player, int planks) {
+        cableLine(helper, 1);
+        join(helper, player, Direction.NORTH, Blocks.CHEST, ModBlocks.CONNECTOR.asItem());
+        container(helper, HUB.north()).setItem(0, new ItemStack(Items.OAK_PLANKS, planks));
+        helper.setBlock(OUTPUT, Blocks.BARREL);
+        helper.setBlock(CRAFTER, Blocks.CRAFTER.defaultBlockState().setValue(BlockStateProperties.ORIENTATION, FrontAndTop.SOUTH_UP));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.CRAFTER_CONNECTOR.get()));
+        place(helper, player, CRAFTER, Direction.NORTH, 0.5);
+        ConnectorMenu menu = connectorMenu(helper, HUB, Direction.SOUTH, player);
+        menu.getSlot(1).set(new ItemStack(Items.OAK_PLANKS));
+        menu.getSlot(4).set(new ItemStack(Items.OAK_PLANKS));
+        return menu;
+    }
+
+    /** Clicks the connector on the Crafter with an upgrade in hand. */
+    private static void upgrade(GameTestHelper helper, Player player) {
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.REDSTONE_UPGRADE.get()));
+        BlockPos pos = helper.absolutePos(HUB);
+        Vec3 panel = Vec3.atCenterOf(pos).relative(Direction.SOUTH, 0.44).add(0.0, 0.3, 0.0);
+        helper.getLevel().getBlockState(pos).useItemOn(player.getMainHandItem(), helper.getLevel(), player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(panel, Direction.UP, pos, false));
+    }
+
+    private static Container crafter(GameTestHelper helper) {
+        return (Container) helper.getLevel().getBlockEntity(helper.absolutePos(CRAFTER));
+    }
+
+    /** One set is loaded, one pulse crafts it, and the next set follows. */
+    private static void crafterWaitsForRedstone(GameTestHelper helper) {
+        ConnectorMenu menu = buildCrafter(helper, helper.makeMockPlayer(GameType.SURVIVAL), 10);
+        // Turned off by a player for an earlier recipe.
+        ((CrafterBlockEntity) crafter(helper)).setSlotState(4, false);
+        helper.runAfterDelay(30, () -> {
+            expectStack(helper, crafter(helper).getItem(1), Items.OAK_PLANKS, 1);
+            expectStack(helper, crafter(helper).getItem(4), Items.OAK_PLANKS, 1);
+            helper.assertValueEqual(crafter(helper).countItem(Items.OAK_PLANKS), 2, "loaded");
+            helper.assertTrue(container(helper, OUTPUT).isEmpty(), "nothing should be crafted without a pulse");
+            helper.assertValueEqual(menu.status(), CrafterStatus.NEEDS_REDSTONE, "status");
+            helper.setBlock(CRAFTER.above(), Blocks.REDSTONE_BLOCK);
+        });
+        helper.runAfterDelay(70, () -> {
+            helper.assertValueEqual(container(helper, OUTPUT).countItem(Items.STICK), 4, "one pulse crafts once");
+            helper.assertValueEqual(crafter(helper).countItem(Items.OAK_PLANKS), 2, "loaded again");
+            helper.assertValueEqual(container(helper, HUB.north()).countItem(Items.OAK_PLANKS), 6, "left in storage");
+            helper.succeed();
+        });
+    }
+
+    /** The upgrade sends a pulse for each set it loads, and none when there is nothing to craft. */
+    private static void crafterPulsesOncePerSet(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        ConnectorMenu menu = buildCrafter(helper, player, 5);
+        // Added only after the first set was loaded, which must not get stuck.
+        helper.runAfterDelay(25, () -> upgrade(helper, player));
+        helper.runAfterDelay(80, () -> {
+            helper.assertValueEqual(container(helper, OUTPUT).countItem(Items.STICK), 8, "two sets");
+            helper.assertTrue(crafter(helper).isEmpty(), "half a set must not be loaded");
+            helper.assertValueEqual(container(helper, HUB.north()).countItem(Items.OAK_PLANKS), 1, "left in storage");
+            helper.assertValueEqual(menu.status(), CrafterStatus.MISSING_ITEMS, "status");
+            helper.assertFalse(helper.getLevel().getBlockTicks().hasScheduledTick(helper.absolutePos(CRAFTER), Blocks.CRAFTER), "no pulse without a set");
+            helper.succeed();
+        });
+    }
+
+    private static void crafterStopsAtStock(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        ConnectorMenu menu = buildCrafter(helper, player, 20);
+        upgrade(helper, player);
+        // 3 in storage and 4 in the output make 7, so 6 takes one craft.
+        container(helper, HUB.north()).setItem(5, new ItemStack(Items.STICK, 3));
+        menu.clickMenuButton(player, ConnectorMenu.BUTTON_LOWER_MORE);
+        for (int i = 0; i < 6; i++) {
+            menu.clickMenuButton(player, ConnectorMenu.BUTTON_RAISE);
+        }
+        helper.assertValueEqual(menu.stock(), 6, "amount to keep");
+        helper.runAfterDelay(75, () -> {
+            helper.assertValueEqual(container(helper, OUTPUT).countItem(Items.STICK), 4, "crafted");
+            helper.assertTrue(crafter(helper).isEmpty(), "nothing should be loaded with enough in stock");
+            helper.assertValueEqual(menu.status(), CrafterStatus.IN_STOCK, "status");
+            helper.succeed();
+        });
+    }
+
+    /** Also checks that only exact matches are used. */
+    private static void crafterNeedsAllIngredients(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        ConnectorMenu menu = buildCrafter(helper, player, 1);
+        ItemStack named = new ItemStack(Items.OAK_PLANKS);
+        named.set(DataComponents.CUSTOM_NAME, Component.literal("Keepsake"));
+        container(helper, HUB.north()).setItem(1, named);
+        upgrade(helper, player);
+        helper.runAfterDelay(45, () -> {
+            helper.assertTrue(crafter(helper).isEmpty(), "all or nothing");
+            helper.assertValueEqual(container(helper, HUB.north()).countItem(Items.OAK_PLANKS), 2, "left in storage");
+            helper.assertValueEqual(menu.status(), CrafterStatus.MISSING_ITEMS, "status");
+            helper.succeed();
+        });
+    }
+
+    private static void crafterNeedsRoom(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        ConnectorMenu menu = buildCrafter(helper, player, 10);
+        upgrade(helper, player);
+        helper.setBlock(OUTPUT, Blocks.AIR);
+        helper.runAfterDelay(30, () -> {
+            helper.assertValueEqual(menu.status(), CrafterStatus.NO_OUTPUT, "status without a container");
+            helper.assertTrue(crafter(helper).isEmpty(), "nothing should be loaded without a container");
+            helper.setBlock(OUTPUT, Blocks.BARREL);
+            Container output = container(helper, OUTPUT);
+            for (int slot = 0; slot < output.getContainerSize(); slot++) {
+                output.setItem(slot, new ItemStack(Items.DIRT, 64));
+            }
+            // Room for 3 of the 4 sticks.
+            output.setItem(0, new ItemStack(Items.STICK, 61));
+            for (int i = 0; i < 10; i++) {
+                menu.clickMenuButton(player, ConnectorMenu.BUTTON_RAISE_MORE);
+            }
+        });
+        helper.runAfterDelay(75, () -> {
+            helper.assertValueEqual(menu.status(), CrafterStatus.OUTPUT_FULL, "status with a full container");
+            helper.assertTrue(crafter(helper).isEmpty(), "nothing should be loaded without room");
+            helper.assertItemEntityNotPresent(Items.STICK);
+            helper.succeed();
+        });
+    }
+
+    private static void crafterLeavesOtherItemsAlone(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        ConnectorMenu menu = buildCrafter(helper, player, 10);
+        crafter(helper).setItem(0, new ItemStack(Items.OAK_LOG));
+        upgrade(helper, player);
+        helper.runAfterDelay(45, () -> {
+            helper.assertValueEqual(menu.status(), CrafterStatus.IN_USE, "status");
+            expectStack(helper, crafter(helper).getItem(0), Items.OAK_LOG, 1);
+            helper.assertTrue(container(helper, OUTPUT).isEmpty(), "someone else's items must not be crafted");
+            helper.succeed();
+        });
+    }
+
+    /** With an import connector on the output, results end up in storage. */
+    private static void crafterLoop(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        ConnectorMenu menu = buildCrafter(helper, player, 20);
+        upgrade(helper, player);
+        for (BlockPos pos : List.of(HUB.east(), CRAFTER.east(), OUTPUT.east())) {
+            helper.setBlock(pos, ModBlocks.CABLE.get());
+        }
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.IMPORT_CONNECTOR.get()));
+        place(helper, player, OUTPUT, Direction.EAST, 0.5);
+        menu.clickMenuButton(player, ConnectorMenu.BUTTON_LOWER_MORE);
+        for (int i = 0; i < 5; i++) {
+            menu.clickMenuButton(player, ConnectorMenu.BUTTON_RAISE);
+        }
+        helper.succeedWhen(() -> {
+            helper.assertValueEqual(container(helper, HUB.north()).countItem(Items.STICK), 8, "sticks in storage");
+            helper.assertTrue(container(helper, OUTPUT).isEmpty(), "output should be emptied");
+            helper.assertValueEqual(container(helper, HUB.north()).countItem(Items.OAK_PLANKS), 16, "planks left");
+            helper.assertValueEqual(menu.status(), CrafterStatus.IN_STOCK, "status");
+        });
+    }
+
+    private static void crafterSettings(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        ConnectorMenu menu = buildCrafter(helper, player, 10);
+        menu.broadcastChanges();
+        expectStack(helper, menu.result(), Items.STICK, 4);
+        // The result is only shown, never handed out.
+        int resultSlot = menu.slots.size() - 1;
+        for (ContainerInput input : ContainerInput.values()) {
+            menu.clicked(resultSlot, LEFT_CLICK, input, player);
+        }
+        menu.quickMoveStack(player, resultSlot);
+        helper.assertTrue(menu.getCarried().isEmpty() && player.getInventory().countItem(Items.STICK) == 0, "the result must not be taken");
+        helper.assertFalse(menu.clickMenuButton(player, ConnectorMenu.BUTTON_MODE), "crafter connectors have no modes");
+        for (int i = 0; i < 3; i++) {
+            menu.clickMenuButton(player, ConnectorMenu.BUTTON_LOWER_MORE);
+        }
+        helper.assertValueEqual(menu.stock(), 0, "lowest amount");
+
+        // JEI's + button: takes the wood there is most of, and leaves the other slots empty.
+        List<ItemResource> planks = List.of(ItemResource.of(Items.BIRCH_PLANKS), ItemResource.of(Items.OAK_PLANKS));
+        menu.setRecipe(List.of(planks, planks, List.of(), planks, planks));
+        for (int slot : new int[] {0, 1, 3, 4}) {
+            expectStack(helper, menu.getSlot(slot).getItem(), Items.OAK_PLANKS, 1);
+        }
+        helper.assertTrue(menu.getSlot(2).getItem().isEmpty() && menu.getSlot(8).getItem().isEmpty(), "other slots");
+        expectStack(helper, menu.result(), Items.CRAFTING_TABLE, 1);
+        // Also works for a recipe with nothing in stock, but not on other connectors.
+        menu.setRecipe(List.of(List.of(ItemResource.of(Items.DIAMOND))));
+        expectStack(helper, menu.getSlot(0).getItem(), Items.DIAMOND, 1);
+        ConnectorMenu storage = connectorMenu(helper, HUB, Direction.NORTH, player);
+        storage.setRecipe(List.of(planks));
+        helper.assertTrue(storage.isFilterEmpty(), "a storage connector has no recipe");
+        helper.succeed();
+    }
+
+    private static void upgradeIsKeptAndReturned(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        ConnectorMenu menu = buildCrafter(helper, player, 0);
+        menu.clickMenuButton(player, ConnectorMenu.BUTTON_RAISE);
+        upgrade(helper, player);
+        helper.assertTrue(player.getMainHandItem().isEmpty(), "the upgrade should be used");
+        upgrade(helper, player);
+        helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "a second upgrade must not be used up");
+
+        BlockPos pos = helper.absolutePos(HUB);
+        var level = helper.getLevel();
+        var entity = level.getBlockEntity(pos);
+        CompoundTag saved = entity.saveWithFullMetadata(level.registryAccess());
+        var loaded = (ConnectorBlockEntity) BlockEntity.loadStatic(pos, level.getBlockState(pos), saved, level.registryAccess());
+        ConnectorSettings settings = loaded.settings(Direction.SOUTH);
+        helper.assertTrue(settings.isUpgraded(), "saved upgrade");
+        helper.assertValueEqual(settings.stock(), 17, "saved amount");
+        expectStack(helper, settings.recipe().get(4), Items.OAK_PLANKS, 1);
+        helper.assertTrue(settings.recipe().get(0).isEmpty(), "saved recipe should keep its shape");
+        CompoundTag update = entity.getUpdateTag(level.registryAccess());
+        update.putString("id", "vanillanetwork:connector");
+        var client = (ConnectorBlockEntity) BlockEntity.loadStatic(pos, level.getBlockState(pos), update, level.registryAccess());
+        helper.assertTrue(client.settings(Direction.SOUTH).isUpgraded(), "players should see the upgrade");
+
+        breakSide(helper, player, Direction.SOUTH);
+        helper.assertItemEntityCountIs(ModBlocks.CRAFTER_CONNECTOR.get(), HUB, 2.0, 1);
+        helper.assertItemEntityCountIs(ModItems.REDSTONE_UPGRADE.get(), HUB, 2.0, 1);
+        // The whole block at once.
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.CRAFTER_CONNECTOR.get()));
+        place(helper, player, CRAFTER, Direction.NORTH, 0.5);
+        helper.assertFalse(((ConnectorBlockEntity) level.getBlockEntity(pos)).settings(Direction.SOUTH).isUpgraded(), "a new connector has no upgrade");
+        upgrade(helper, player);
+        level.destroyBlock(pos, true);
+        helper.assertItemEntityCountIs(ModBlocks.CRAFTER_CONNECTOR.get(), HUB, 2.0, 2);
+        helper.assertItemEntityCountIs(ModItems.REDSTONE_UPGRADE.get(), HUB, 2.0, 2);
+        helper.succeed();
+    }
+
     private static void breakSide(GameTestHelper helper, Player player, Direction side) {
         BlockPos pos = helper.absolutePos(HUB);
         Vec3 target = Vec3.atCenterOf(pos).relative(side, 0.44).add(0.0, 0.3, 0.0);

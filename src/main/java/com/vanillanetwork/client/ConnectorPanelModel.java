@@ -5,7 +5,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.vanillanetwork.block.ConnectorType;
 import com.vanillanetwork.block.entity.ConnectorBlockEntity;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
@@ -26,17 +26,19 @@ import net.neoforged.neoforge.client.model.block.CustomUnbakedBlockStateModel;
  * in the block entity, since a block state for every combination would mean tens of thousands of them.
  */
 public class ConnectorPanelModel implements DynamicBlockStateModel {
-    private final Direction side;
-    private final Map<ConnectorType, BlockStateModel> models;
+    private static final String DEFAULT = ConnectorType.STORAGE.getSerializedName();
 
-    private ConnectorPanelModel(Direction side, Map<ConnectorType, BlockStateModel> models) {
+    private final Direction side;
+    private final Map<String, BlockStateModel> models;
+
+    private ConnectorPanelModel(Direction side, Map<String, BlockStateModel> models) {
         this.side = side;
         this.models = models;
     }
 
     private BlockStateModel select(BlockAndTintGetter level, BlockPos pos) {
-        Map<Direction, ConnectorType> types = level.getModelData(pos).get(ConnectorBlockEntity.TYPES);
-        return this.models.get(types == null ? ConnectorType.STORAGE : types.getOrDefault(this.side, ConnectorType.STORAGE));
+        Map<Direction, String> looks = level.getModelData(pos).get(ConnectorBlockEntity.LOOKS);
+        return this.models.getOrDefault(looks == null ? DEFAULT : looks.getOrDefault(this.side, DEFAULT), this.models.get(DEFAULT));
     }
 
     @Override
@@ -51,27 +53,24 @@ public class ConnectorPanelModel implements DynamicBlockStateModel {
 
     @Override
     public Material.Baked particleMaterial() {
-        return this.models.get(ConnectorType.STORAGE).particleMaterial();
+        return this.models.get(DEFAULT).particleMaterial();
     }
 
     @Override
     public @BakedQuad.MaterialFlags int materialFlags() {
-        return this.models.get(ConnectorType.STORAGE).materialFlags();
+        return this.models.get(DEFAULT).materialFlags();
     }
 
-    public record Unbaked(Direction side, Map<ConnectorType, BlockStateModel.Unbaked> models) implements CustomUnbakedBlockStateModel {
+    public record Unbaked(Direction side, Map<String, BlockStateModel.Unbaked> models) implements CustomUnbakedBlockStateModel {
         public static final MapCodec<Unbaked> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                 Direction.CODEC.fieldOf("side").forGetter(Unbaked::side),
-                Codec.unboundedMap(ConnectorType.CODEC, BlockStateModel.Unbaked.CODEC).fieldOf("models").forGetter(Unbaked::models))
+                Codec.unboundedMap(Codec.STRING, BlockStateModel.Unbaked.CODEC).fieldOf("models").forGetter(Unbaked::models))
                 .apply(instance, Unbaked::new));
 
         @Override
         public BlockStateModel bake(ModelBaker baker) {
-            Map<ConnectorType, BlockStateModel> baked = new EnumMap<>(ConnectorType.class);
-            for (ConnectorType type : ConnectorType.values()) {
-                BlockStateModel.Unbaked model = this.models.getOrDefault(type, this.models.get(ConnectorType.STORAGE));
-                baked.put(type, model.bake(baker));
-            }
+            Map<String, BlockStateModel> baked = new HashMap<>();
+            this.models.forEach((look, model) -> baked.put(look, model.bake(baker)));
             return new ConnectorPanelModel(this.side, baked);
         }
 

@@ -26,6 +26,7 @@ public class VanillaNetworkJeiPlugin implements IModPlugin {
     @Override
     public void registerRecipeTransferHandlers(IRecipeTransferRegistration registration) {
         registration.addRecipeTransferHandler(new CraftingTerminalTransferHandler(registration.getTransferHelper()), RecipeTypes.CRAFTING);
+        registration.addRecipeTransferHandler(new CrafterConnectorTransferHandler(registration.getTransferHelper()), RecipeTypes.CRAFTING);
     }
 
     @Override

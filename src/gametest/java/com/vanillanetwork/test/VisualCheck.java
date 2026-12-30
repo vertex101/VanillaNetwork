@@ -25,6 +25,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.FrontAndTop;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
@@ -42,6 +43,7 @@ import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.BlockHitResult;
@@ -196,7 +198,31 @@ public final class VisualCheck {
                 report("export amount", minecraft.player.containerMenu.getSlot(0).getItem().getCount() == 64);
                 shoot(minecraft, "13_export");
             }
-            case 370 -> minecraft.stop();
+            // A crafter connector: recipe from JEI, more in stock with shift, then the upgrade.
+            case 366 -> minecraft.gui.screen().onClose();
+            case 368 -> onServer(minecraft, VisualCheck::buildCrafter);
+            case 372 -> onServer(minecraft, player -> connectorsAt(player, crafterHub()).open(player, Direction.SOUTH));
+            case 382 -> {
+                if (ModList.get().isLoaded("jei")) {
+                    report("JEI sets the recipe", JeiCheck.transfer(minecraft, "furnace").isEmpty());
+                }
+                click(minecraft, 154, 39, InputConstants.MOD_SHIFT);
+                release(minecraft, 154, 39);
+            }
+            case 410 -> {
+                ConnectorMenu menu = (ConnectorMenu) minecraft.player.containerMenu;
+                report("crafter shows its result", !ModList.get().isLoaded("jei") || menu.result().is(Items.FURNACE));
+                report("shift changes the amount by 16", menu.stock() == 32);
+                shoot(minecraft, "14_crafter");
+            }
+            case 411 -> onServer(minecraft, VisualCheck::upgradeCrafter);
+            case 440 -> {
+                report("upgrade reaches the screen", ((ConnectorMenu) minecraft.player.containerMenu).isUpgraded());
+                shoot(minecraft, "15_crafter_upgraded");
+            }
+            case 441 -> minecraft.gui.screen().onClose();
+            case 452 -> shoot(minecraft, "16_crafter_blocks");
+            case 456 -> minecraft.stop();
             default -> {}
         }
     }
@@ -297,6 +323,40 @@ public final class VisualCheck {
         Vec3 look = target.subtract(eye);
         player.teleportTo(level, eye.x, eye.y - player.getEyeHeight(), eye.z, Set.of(),
                 (float) Math.toDegrees(-Math.atan2(look.x, look.z)), (float) Math.toDegrees(-Math.asin(look.y / look.length())), true);
+    }
+
+    private static BlockPos crafterHub() {
+        return hub().west(6);
+    }
+
+    /** Two crafters side by side, so that the picture shows a connector with and without the upgrade. */
+    private static void buildCrafter(ServerPlayer player) {
+        ServerLevel level = player.level();
+        for (BlockPos hub : new BlockPos[] {crafterHub(), crafterHub().west()}) {
+            BlockPos crafter = hub.south();
+            level.setBlockAndUpdate(hub, ModBlocks.CABLE.get().defaultBlockState());
+            level.setBlockAndUpdate(crafter, Blocks.CRAFTER.defaultBlockState().setValue(BlockStateProperties.ORIENTATION, FrontAndTop.SOUTH_UP));
+            level.setBlockAndUpdate(crafter.south(), Blocks.BARREL.defaultBlockState());
+            use(level, player, new ItemStack(ModBlocks.CRAFTER_CONNECTOR.get()), crafter);
+        }
+        BlockPos chest = crafterHub().east();
+        level.setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState());
+        ((Container) level.getBlockEntity(chest)).setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        ItemStack connector = new ItemStack(ModBlocks.CONNECTOR.get());
+        connector.useOn(new UseOnContext(level, player, InteractionHand.MAIN_HAND, connector,
+                new BlockHitResult(Vec3.atCenterOf(chest).relative(Direction.WEST, 0.5), Direction.WEST, chest, false)));
+        player.teleportTo(level, crafterHub().getX(), crafterHub().getY() - 0.4, crafterHub().getZ() - 1.6, Set.of(), 0.0F, 25.0F, true);
+    }
+
+    private static void use(ServerLevel level, ServerPlayer player, ItemStack stack, BlockPos crafter) {
+        stack.useOn(new UseOnContext(level, player, InteractionHand.MAIN_HAND, stack,
+                new BlockHitResult(Vec3.atCenterOf(crafter).relative(Direction.NORTH, 0.5), Direction.NORTH, crafter, false)));
+    }
+
+    private static void upgradeCrafter(ServerPlayer player) {
+        ItemStack upgrade = new ItemStack(ModItems.REDSTONE_UPGRADE.get());
+        player.level().getBlockState(crafterHub()).useItemOn(upgrade, player.level(), player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(Vec3.atCenterOf(crafterHub()).add(0.0, 0.3, 0.44), Direction.NORTH, crafterHub(), false));
     }
 
     private static void viewFromBehind(ServerPlayer player) {

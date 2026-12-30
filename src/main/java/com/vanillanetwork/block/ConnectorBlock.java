@@ -4,6 +4,7 @@ import com.vanillanetwork.VanillaNetwork;
 import com.vanillanetwork.block.entity.ConnectorBlockEntity;
 import com.vanillanetwork.network.NetworkNode;
 import com.vanillanetwork.registry.ModBlocks;
+import com.vanillanetwork.registry.ModItems;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
@@ -12,6 +13,8 @@ import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -214,10 +217,18 @@ public class ConnectorBlock extends Block implements EntityBlock, NetworkNode {
 
     // Using and breaking single connectors
 
-    /** Lets players build onto a connector without sneaking. */
+    /** Lets players build onto a connector without sneaking, and upgrade one. */
     @Override
     protected InteractionResult useItemOn(
             ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+        if (stack.is(ModItems.REDSTONE_UPGRADE.get())) {
+            Direction side = this.clickedConnector(state, pos, hitResult);
+            if (side != null && level.getBlockEntity(pos) instanceof ConnectorBlockEntity connector && connector.upgrade(side)) {
+                stack.consume(1, player);
+                level.playSound(player, pos, SoundEvents.COPPER_PLACE, SoundSource.BLOCKS);
+                return InteractionResult.SUCCESS;
+            }
+        }
         return stack.getItem() instanceof BlockItem item && item.getBlock() instanceof NetworkNode
                 ? InteractionResult.PASS
                 : super.useItemOn(stack, state, level, pos, player, hand, hitResult);
@@ -225,11 +236,7 @@ public class ConnectorBlock extends Block implements EntityBlock, NetworkNode {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
-        Direction side = this.connectorAt(state, hitResult.getLocation().subtract(Vec3.atLowerCornerOf(pos)));
-        List<Direction> sides = this.connectorSides(state);
-        if (side == null && sides.size() == 1) {
-            side = sides.getFirst();
-        }
+        Direction side = this.clickedConnector(state, pos, hitResult);
         if (side == null) {
             return InteractionResult.PASS;
         }
@@ -237,6 +244,13 @@ public class ConnectorBlock extends Block implements EntityBlock, NetworkNode {
             connector.open(player, side);
         }
         return InteractionResult.SUCCESS;
+    }
+
+    /** The connector a click is meant for. With only one in the block, that is always the one. */
+    private @Nullable Direction clickedConnector(BlockState state, BlockPos pos, BlockHitResult hitResult) {
+        Direction side = this.connectorAt(state, hitResult.getLocation().subtract(Vec3.atLowerCornerOf(pos)));
+        List<Direction> sides = this.connectorSides(state);
+        return side == null && sides.size() == 1 ? sides.getFirst() : side;
     }
 
     /** The connector whose panel, or the piece of cable leading to it, is at this position within the block. */
@@ -272,13 +286,13 @@ public class ConnectorBlock extends Block implements EntityBlock, NetworkNode {
         BlockState remaining = isLast
                 ? ModBlocks.CABLE.get().withLinks(ModBlocks.CABLE.get().defaultBlockState(), level, pos)
                 : this.withLinks(state.setValue(SIDES.get(side), ConnectorSide.NONE), level, pos);
-        ItemStack drop = new ItemStack(typeAt(level.getBlockEntity(pos), side).item());
+        List<ItemStack> drops = dropsAt(level.getBlockEntity(pos), side);
         if (level.getBlockEntity(pos) instanceof ConnectorBlockEntity connector) {
             connector.forget(side);
         }
         level.setBlock(pos, remaining, Block.UPDATE_ALL_IMMEDIATE);
         if (willHarvest) {
-            popResource(level, pos, drop);
+            drops.forEach(drop -> popResource(level, pos, drop));
         }
         // The block itself is still there, so the usual drops must not happen.
         return false;
@@ -291,6 +305,10 @@ public class ConnectorBlock extends Block implements EntityBlock, NetworkNode {
                 : null;
     }
 
+    private static List<ItemStack> dropsAt(@Nullable BlockEntity blockEntity, Direction side) {
+        return blockEntity instanceof ConnectorBlockEntity connector ? connector.drops(side) : List.of(new ItemStack(ConnectorType.STORAGE.item()));
+    }
+
     private static ConnectorType typeAt(@Nullable BlockEntity blockEntity, Direction side) {
         return blockEntity instanceof ConnectorBlockEntity connector ? connector.type(side) : ConnectorType.STORAGE;
     }
@@ -300,7 +318,7 @@ public class ConnectorBlock extends Block implements EntityBlock, NetworkNode {
     protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
         BlockEntity blockEntity = params.getOptionalParameter(LootContextParams.BLOCK_ENTITY);
         return super.getDrops(state, params.withDynamicDrop(CONNECTOR_DROPS,
-                output -> this.connectorSides(state).forEach(side -> output.accept(new ItemStack(typeAt(blockEntity, side).item())))));
+                output -> this.connectorSides(state).forEach(side -> dropsAt(blockEntity, side).forEach(output))));
     }
 
     /** Picking the block gives the connector the player looks at. */

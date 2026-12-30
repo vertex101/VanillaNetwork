@@ -2,11 +2,14 @@ package com.vanillanetwork.block.entity;
 
 import com.vanillanetwork.block.ConnectorType;
 import com.vanillanetwork.block.LegacyConnectorBlock;
+import com.vanillanetwork.network.CrafterFeeder;
 import com.vanillanetwork.network.ItemMover;
 import com.vanillanetwork.network.NetworkNode;
 import com.vanillanetwork.network.StorageNetwork;
 import com.vanillanetwork.registry.ModBlocks;
+import com.vanillanetwork.registry.ModItems;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -15,9 +18,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -30,8 +35,8 @@ import org.jspecify.annotations.Nullable;
 
 /** Remembers the type and settings of every connector in the block, and moves items for those that need it. */
 public class ConnectorBlockEntity extends BlockEntity {
-    /** Tells the block's model which type of connector is on each side. */
-    public static final ModelProperty<Map<Direction, ConnectorType>> TYPES = new ModelProperty<>();
+    /** Tells the block's model what the connector on each side looks like. */
+    public static final ModelProperty<Map<Direction, String>> LOOKS = new ModelProperty<>();
     /** The same as a hopper. */
     private static final int MOVE_TICKS = 8;
     /** How long to wait when there was nothing to move, and how long a scanned network is used. */
@@ -54,7 +59,8 @@ public class ConnectorBlockEntity extends BlockEntity {
     private ConnectorSettings createSettings(Direction side) {
         // Forgotten settings are no longer in the map, which closes them for anyone who has them open.
         return new ConnectorSettings(this::setChanged,
-                player -> this.settings.containsKey(side) && Container.stillValidBlockEntity(this, player));
+                player -> this.settings.containsKey(side) && Container.stillValidBlockEntity(this, player),
+                () -> this.network().countItems(this.level));
     }
 
     public ConnectorType type(Direction side) {
@@ -65,6 +71,23 @@ public class ConnectorBlockEntity extends BlockEntity {
     public void setType(Direction side, ConnectorType type) {
         this.settings(side).setType(type);
         this.typesChanged();
+    }
+
+    /** Lets a crafter connector trigger its Crafter. Returns false if there is nothing to upgrade. */
+    public boolean upgrade(Direction side) {
+        ConnectorSettings settings = this.settings(side);
+        if (settings.type() != ConnectorType.CRAFTER || settings.isUpgraded()) {
+            return false;
+        }
+        settings.setUpgraded(true);
+        this.typesChanged();
+        return true;
+    }
+
+    /** Everything a player gets back for the connector on this side. */
+    public List<ItemStack> drops(Direction side) {
+        ItemStack connector = new ItemStack(this.type(side).item());
+        return this.settings(side).isUpgraded() ? List.of(connector, new ItemStack(ModItems.REDSTONE_UPGRADE.get())) : List.of(connector);
     }
 
     /** Called when the connector on this side is removed. */
@@ -103,10 +126,17 @@ public class ConnectorBlockEntity extends BlockEntity {
             }
             int cooldown = connector.cooldowns.getOrDefault(side, 0) - 1;
             if (cooldown <= 0) {
-                boolean moved = settings.type() == ConnectorType.IMPORT
-                        ? ItemMover.importItem(level, pos, side, settings, connector::network)
-                        : ItemMover.exportItem(level, pos, side, settings, connector::network);
-                cooldown = moved ? MOVE_TICKS : IDLE_TICKS;
+                cooldown = switch (settings.type()) {
+                    case IMPORT -> ItemMover.importItem(level, pos, side, settings, connector::network) ? MOVE_TICKS : IDLE_TICKS;
+                    case EXPORT -> ItemMover.exportItem(level, pos, side, settings, connector::network) ? MOVE_TICKS : IDLE_TICKS;
+                    case CRAFTER -> {
+                        CrafterStatus status = CrafterFeeder.run((ServerLevel) level, pos, side, settings, connector::network);
+                        settings.setStatus(status);
+                        // Look again soon after a redstone pulse, so that a clock is not kept waiting.
+                        yield status == CrafterStatus.NEEDS_REDSTONE ? MOVE_TICKS : IDLE_TICKS;
+                    }
+                    case STORAGE -> IDLE_TICKS;
+                };
             }
             connector.cooldowns.put(side, cooldown);
         });
@@ -159,6 +189,7 @@ public class ConnectorBlockEntity extends BlockEntity {
             for (Direction side : node.connectorSides(this.getBlockState())) {
                 CompoundTag child = new CompoundTag();
                 child.putString("type", this.type(side).getSerializedName());
+                child.putBoolean("upgraded", this.settings(side).isUpgraded());
                 tag.put(side.getSerializedName(), child);
             }
         }
@@ -178,8 +209,8 @@ public class ConnectorBlockEntity extends BlockEntity {
 
     @Override
     public ModelData getModelData() {
-        Map<Direction, ConnectorType> types = new EnumMap<>(Direction.class);
-        this.settings.forEach((side, settings) -> types.put(side, settings.type()));
-        return ModelData.of(TYPES, types);
+        Map<Direction, String> looks = new EnumMap<>(Direction.class);
+        this.settings.forEach((side, settings) -> looks.put(side, settings.type().getSerializedName() + (settings.isUpgraded() ? "_upgraded" : "")));
+        return ModelData.of(LOOKS, looks);
     }
 }

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "vanillanetwork:connector",
+    "minecraft:redstone",
+    "minecraft:crafting_table"
+  ],
+  "result": {
+    "id": "vanillanetwork:crafter_connector"
+  }
+}

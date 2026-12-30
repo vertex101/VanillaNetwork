@@ -109,6 +109,16 @@
             "model": "vanillanetwork:block/export_connector",
             "x": 90,
             "y": 180
+          },
+          "crafter": {
+            "model": "vanillanetwork:block/crafter_connector",
+            "x": 90,
+            "y": 180
+          },
+          "crafter_upgraded": {
+            "model": "vanillanetwork:block/crafter_connector_upgraded",
+            "x": 90,
+            "y": 180
           }
         }
       },
@@ -242,6 +252,16 @@
             "model": "vanillanetwork:block/export_connector",
             "x": 90,
             "y": 270
+          },
+          "crafter": {
+            "model": "vanillanetwork:block/crafter_connector",
+            "x": 90,
+            "y": 270
+          },
+          "crafter_upgraded": {
+            "model": "vanillanetwork:block/crafter_connector_upgraded",
+            "x": 90,
+            "y": 270
           }
         }
       },
@@ -372,6 +392,14 @@
           },
           "export": {
             "model": "vanillanetwork:block/export_connector",
+            "x": 90
+          },
+          "crafter": {
+            "model": "vanillanetwork:block/crafter_connector",
+            "x": 90
+          },
+          "crafter_upgraded": {
+            "model": "vanillanetwork:block/crafter_connector_upgraded",
             "x": 90
           }
         }
@@ -506,6 +534,16 @@
             "model": "vanillanetwork:block/export_connector",
             "x": 90,
             "y": 90
+          },
+          "crafter": {
+            "model": "vanillanetwork:block/crafter_connector",
+            "x": 90,
+            "y": 90
+          },
+          "crafter_upgraded": {
+            "model": "vanillanetwork:block/crafter_connector_upgraded",
+            "x": 90,
+            "y": 90
           }
         }
       },
@@ -637,6 +675,14 @@
           "export": {
             "model": "vanillanetwork:block/export_connector",
             "x": 180
+          },
+          "crafter": {
+            "model": "vanillanetwork:block/crafter_connector",
+            "x": 180
+          },
+          "crafter_upgraded": {
+            "model": "vanillanetwork:block/crafter_connector_upgraded",
+            "x": 180
           }
         }
       },
@@ -764,6 +810,12 @@
           },
           "export": {
             "model": "vanillanetwork:block/export_connector"
+          },
+          "crafter": {
+            "model": "vanillanetwork:block/crafter_connector"
+          },
+          "crafter_upgraded": {
+            "model": "vanillanetwork:block/crafter_connector_upgraded"
           }
         }
       },

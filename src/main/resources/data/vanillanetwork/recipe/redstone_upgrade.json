@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:repeater",
+    "minecraft:redstone_torch",
+    "#c:ingots/copper"
+  ],
+  "result": {
+    "id": "vanillanetwork:redstone_upgrade"
+  }
+}

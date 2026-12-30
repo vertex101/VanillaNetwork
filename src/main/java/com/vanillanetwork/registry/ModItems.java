@@ -14,6 +14,9 @@ public final class ModItems {
     public static final DeferredItem<Item> BINDER_MIX = ITEMS.registerSimpleItem("binder_mix");
     public static final DeferredItem<Item> BINDER = ITEMS.registerSimpleItem("binder");
 
+    /** Used on a crafter connector, so that it needs no redstone. */
+    public static final DeferredItem<Item> REDSTONE_UPGRADE = ITEMS.registerSimpleItem("redstone_upgrade");
+
     private ModItems() {}
 
     public static void register(IEventBus modEventBus) {

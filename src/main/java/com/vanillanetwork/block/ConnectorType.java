@@ -11,7 +11,9 @@ public enum ConnectorType implements StringRepresentable {
     /** Moves items out of the container, into the network. */
     IMPORT("import"),
     /** Keeps the container stocked from the network. */
-    EXPORT("export");
+    EXPORT("export"),
+    /** Keeps a Crafter supplied with the ingredients of a recipe. */
+    CRAFTER("crafter");
 
     public static final EnumCodec<ConnectorType> CODEC = StringRepresentable.fromEnum(ConnectorType::values);
 
@@ -26,6 +28,7 @@ public enum ConnectorType implements StringRepresentable {
             case STORAGE -> ModBlocks.CONNECTOR_ITEM.get();
             case IMPORT -> ModBlocks.IMPORT_CONNECTOR.get();
             case EXPORT -> ModBlocks.EXPORT_CONNECTOR.get();
+            case CRAFTER -> ModBlocks.CRAFTER_CONNECTOR.get();
         };
     }
 

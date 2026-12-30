@@ -2,9 +2,12 @@ package com.vanillanetwork.block.entity;
 
 import com.vanillanetwork.block.ConnectorType;
 import com.vanillanetwork.menu.ConnectorMenu;
+import com.vanillanetwork.network.StoredItem;
 import java.util.List;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import net.minecraft.util.Mth;
+import net.minecraft.world.Container;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -19,6 +22,13 @@ import net.neoforged.neoforge.transfer.item.ItemResource;
 public final class ConnectorSettings {
     public static final int FILTER_SIZE = 9;
     public static final int MAX_PRIORITY = 9;
+    public static final int MAX_STOCK = 9999;
+    public static final int DATA_MODE = 0;
+    public static final int DATA_PRIORITY = 1;
+    public static final int DATA_STOCK = 2;
+    public static final int DATA_STATUS = 3;
+    public static final int DATA_UPGRADED = 4;
+    public static final int DATA_SIZE = 5;
 
     public enum Mode {
         /** Only listed items; anything if nothing is listed. */
@@ -36,6 +46,7 @@ public final class ConnectorSettings {
 
     private final Runnable onChange;
     private final Predicate<Player> stillValid;
+    private final Supplier<List<StoredItem>> storedItems;
     /** Holds copies that only show which items are listed. They are never given to anyone. */
     private final SimpleContainer filter = new SimpleContainer(FILTER_SIZE) {
         @Override
@@ -53,36 +64,50 @@ public final class ConnectorSettings {
     private Mode mode = Mode.ONLY;
     private int priority;
 
-    /** Mode and priority, kept in step with the screen of whoever has it open. */
-    private final ContainerData settings = new ContainerData() {
+    private int stock = 16;
+    private boolean upgraded;
+    private CrafterStatus status = CrafterStatus.NO_RECIPE;
+
+    /** Everything but the filter, kept in step with the screen of whoever has it open. */
+    private final ContainerData data = new ContainerData() {
         @Override
         public int get(int index) {
-            return index == 0 ? ConnectorSettings.this.mode.ordinal() : ConnectorSettings.this.priority;
+            return switch (index) {
+                case DATA_MODE -> ConnectorSettings.this.mode.ordinal();
+                case DATA_PRIORITY -> ConnectorSettings.this.priority;
+                case DATA_STOCK -> ConnectorSettings.this.stock;
+                case DATA_STATUS -> ConnectorSettings.this.status.ordinal();
+                case DATA_UPGRADED -> ConnectorSettings.this.upgraded ? 1 : 0;
+                default -> 0;
+            };
         }
 
         @Override
         public void set(int index, int value) {
-            if (index == 0) {
-                ConnectorSettings.this.mode = Mode.byIndex(value);
-            } else {
-                ConnectorSettings.this.priority = Mth.clamp(value, -MAX_PRIORITY, MAX_PRIORITY);
+            switch (index) {
+                case DATA_MODE -> ConnectorSettings.this.mode = Mode.byIndex(value);
+                case DATA_PRIORITY -> ConnectorSettings.this.priority = Mth.clamp(value, -MAX_PRIORITY, MAX_PRIORITY);
+                case DATA_STOCK -> ConnectorSettings.this.stock = Mth.clamp(value, 0, MAX_STOCK);
+                default -> {}
             }
             ConnectorSettings.this.onChange.run();
         }
 
         @Override
         public int getCount() {
-            return 2;
+            return DATA_SIZE;
         }
     };
 
     /**
      * @param onChange   called after every change, to save it
      * @param stillValid whether a player may keep the settings open
+     * @param storedItems everything in the network
      */
-    ConnectorSettings(Runnable onChange, Predicate<Player> stillValid) {
+    ConnectorSettings(Runnable onChange, Predicate<Player> stillValid, Supplier<List<StoredItem>> storedItems) {
         this.onChange = onChange;
         this.stillValid = stillValid;
+        this.storedItems = storedItems;
     }
 
     public ConnectorType type() {
@@ -112,6 +137,41 @@ public final class ConnectorSettings {
         return this.filter.getItems().stream().filter(stack -> !stack.isEmpty()).toList();
     }
 
+    /** The nine slots of a crafter connector's recipe, empty ones included. */
+    public List<ItemStack> recipe() {
+        return List.copyOf(this.filter.getItems());
+    }
+
+    /** How many of its result a crafter connector keeps. */
+    public int stock() {
+        return this.stock;
+    }
+
+    /** Whether a crafter connector triggers the Crafter itself, instead of waiting for redstone. */
+    public boolean isUpgraded() {
+        return this.upgraded;
+    }
+
+    void setUpgraded(boolean upgraded) {
+        this.upgraded = upgraded;
+    }
+
+    void setStatus(CrafterStatus status) {
+        this.status = status;
+    }
+
+    public List<StoredItem> storedItems() {
+        return this.storedItems.get();
+    }
+
+    public Container filter() {
+        return this.filter;
+    }
+
+    public ContainerData data() {
+        return this.data;
+    }
+
     /** Whether this connector was set up specifically for the item. */
     public boolean isMeantFor(ItemResource item) {
         return this.mode == Mode.ONLY && this.lists(item);
@@ -123,7 +183,7 @@ public final class ConnectorSettings {
     }
 
     public ConnectorMenu createMenu(int containerId, Inventory inventory) {
-        return new ConnectorMenu(containerId, inventory, this.type, this.filter, this.settings);
+        return new ConnectorMenu(containerId, inventory, this);
     }
 
     void save(ValueOutput output) {
@@ -131,6 +191,8 @@ public final class ConnectorSettings {
         ContainerHelper.saveAllItems(output, this.filter.getItems());
         output.putInt("mode", this.mode.ordinal());
         output.putInt("priority", this.priority);
+        output.putInt("stock", this.stock);
+        output.putBoolean("upgraded", this.upgraded);
     }
 
     void load(ValueInput input) {
@@ -140,5 +202,7 @@ public final class ConnectorSettings {
         ContainerHelper.loadAllItems(input, this.filter.getItems());
         this.mode = Mode.byIndex(input.getIntOr("mode", 0));
         this.priority = Mth.clamp(input.getIntOr("priority", 0), -MAX_PRIORITY, MAX_PRIORITY);
+        this.stock = Mth.clamp(input.getIntOr("stock", 16), 0, MAX_STOCK);
+        this.upgraded = input.getBooleanOr("upgraded", false);
     }
 }

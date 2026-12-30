@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 (2026-12-30)
+
+- **Crafter Connector:** keeps a vanilla Crafter supplied from the network. Set a recipe and how many to keep in stock, and it loads one full set of ingredients at a time. Give the Crafter a redstone pulse to craft each set.
+- **Redstone Upgrade:** use it on a Crafter Connector, and the connector sends the pulse itself each time it loads a set. Break the connector to get it back.
+- JEI's + button sets the recipe of a Crafter Connector.
+
 ## 0.3.0 (2026-12-30)
 
 - **Import Connector:** moves items out of a container and into the network, at the speed of a hopper. Its filter chooses what to take.
