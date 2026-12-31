@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.Item;
@@ -94,14 +95,8 @@ public record StorageNetwork(List<Container> containers) {
     /** Totals of everything in the network. Items count as the same kind only if all their data matches. */
     public List<StoredItem> countItems(Level level) {
         Map<ItemResource, Long> counts = new LinkedHashMap<>();
-        for (ResourceHandler<ItemResource> handler : this.handlers(level, null)) {
-            for (int slot = 0; slot < handler.size(); slot++) {
-                ItemResource resource = handler.getResource(slot);
-                long amount = handler.getAmountAsLong(slot);
-                if (!resource.isEmpty() && amount > 0) {
-                    counts.merge(resource, amount, Long::sum);
-                }
-            }
+        for (Contents contents : distinct(this.handlers(level, null), item -> true)) {
+            contents.counts().forEach((item, amount) -> counts.merge(item, amount, Long::sum));
         }
         return counts.entrySet().stream().map(entry -> new StoredItem(entry.getKey(), entry.getValue())).toList();
     }
@@ -173,22 +168,62 @@ public record StorageNetwork(List<Container> containers) {
         return extracted;
     }
 
-    /** How many of exactly this item are stored. */
-    public long count(Level level, ItemResource resource) {
-        long count = 0;
-        for (ResourceHandler<ItemResource> handler : this.handlers(level, null)) {
-            for (int slot = 0; slot < handler.size(); slot++) {
-                if (handler.getResource(slot).equals(resource)) {
-                    count += handler.getAmountAsLong(slot);
-                }
-            }
-        }
-        return count;
+    /** How many of exactly this item are stored, here and in {@code extra}, which may be part of the storage as well. */
+    public long count(Level level, ItemResource resource, ResourceHandler<ItemResource> extra) {
+        List<ResourceHandler<ItemResource>> handlers = this.handlers(level, null);
+        handlers.add(extra);
+        return distinct(handlers, resource::equals).stream().mapToLong(contents -> contents.counts().get(resource)).sum();
     }
 
-    /** Whether the container at this position is part of the storage. */
-    public boolean contains(Level level, BlockPos pos) {
-        return this.containersExcept(level, pos).size() < this.containers.size();
+    /** What a container holds, added up per item. */
+    private record Contents(ResourceHandler<ItemResource> handler, Map<ItemResource, Long> counts) {
+        static Contents of(ResourceHandler<ItemResource> handler, Predicate<ItemResource> filter) {
+            Map<ItemResource, Long> counts = new LinkedHashMap<>();
+            for (int slot = 0; slot < handler.size(); slot++) {
+                ItemResource resource = handler.getResource(slot);
+                long amount = handler.getAmountAsLong(slot);
+                if (!resource.isEmpty() && amount > 0 && filter.test(resource)) {
+                    counts.merge(resource, amount, Long::sum);
+                }
+            }
+            return new Contents(handler, counts);
+        }
+
+        /** Whether these are the same items that the other container shows, and not just equal ones. */
+        boolean isPartOf(Contents other) {
+            for (Map.Entry<ItemResource, Long> entry : this.counts.entrySet()) {
+                if (entry.getValue() > other.counts.getOrDefault(entry.getKey(), 0L)) {
+                    return false;
+                }
+            }
+            // Take one item out, see whether the other container notices, and undo it.
+            for (ItemResource item : this.counts.keySet()) {
+                try (Transaction transaction = Transaction.openRoot()) {
+                    if (this.handler.extract(item, 1, transaction) == 1) {
+                        return of(other.handler, item::equals).counts.getOrDefault(item, 0L) < other.counts.get(item);
+                    }
+                }
+            }
+            return false;
+        }
+    }
+
+    /**
+     * The contents of all containers that hold something, leaving out any that are only another view of the same
+     * items. Storage controllers of other mods show what is in the containers around them, and the halves of a large
+     * chest may each show all of it, so counting every container would count those items twice.
+     */
+    private static List<Contents> distinct(List<ResourceHandler<ItemResource>> handlers, Predicate<ItemResource> filter) {
+        List<Contents> distinct = new ArrayList<>();
+        for (ResourceHandler<ItemResource> handler : handlers) {
+            Contents contents = Contents.of(handler, filter);
+            if (contents.counts().isEmpty() || distinct.stream().anyMatch(contents::isPartOf)) {
+                continue;
+            }
+            distinct.removeIf(other -> other.isPartOf(contents));
+            distinct.add(contents);
+        }
+        return distinct;
     }
 
     /** Every stored variant of an item, such as swords with different damage, outside the container at {@code except}. */

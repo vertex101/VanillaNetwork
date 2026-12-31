@@ -132,8 +132,8 @@ public class ConnectorBlockEntity extends BlockEntity {
                     case CRAFTER -> {
                         CrafterStatus status = CrafterFeeder.run((ServerLevel) level, pos, side, settings, connector::network);
                         settings.setStatus(status);
-                        // Look again soon after a redstone pulse, so that a clock is not kept waiting.
-                        yield status == CrafterStatus.NEEDS_REDSTONE ? MOVE_TICKS : IDLE_TICKS;
+                        // The Crafter is done by the next move. A redstone clock should not be kept waiting either.
+                        yield status == CrafterStatus.CRAFTING || status == CrafterStatus.NEEDS_REDSTONE ? MOVE_TICKS : IDLE_TICKS;
                     }
                     case STORAGE -> IDLE_TICKS;
                 };

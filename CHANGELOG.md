@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 (2026-12-31)
+
+- The Redstone Upgrade is 2.5 times faster: it now crafts a set every 0.4 seconds, the pace of a hopper.
+- Import Connectors take up to a stack at a time from the container in front of a Crafter, so they keep up with it.
+- Fixed items being counted twice when a network reached the same storage in two ways, such as through a Sophisticated Storage controller and a chest attached to it.
+
 ## 0.4.0 (2026-12-30)
 
 - **Crafter Connector:** keeps a vanilla Crafter supplied from the network. Set a recipe and how many to keep in stock, and it loads one full set of ingredients at a time. Give the Crafter a redstone pulse to craft each set.

@@ -16,37 +16,50 @@ import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 /**
- * Moves single items for import and export connectors. Each move happens completely or not at all. The network is
+ * Moves items for import and export connectors. Each move happens completely or not at all. The network is
  * only asked for once there is something to move, because finding it takes time.
  */
 public final class ItemMover {
     private ItemMover() {}
 
-    /** Moves one item from the container on this side of the connector into the network. */
+    /** How many results an import connector takes at once from the container in front of a Crafter, to keep up with it. */
+    private static final int CRAFTED_AMOUNT = 64;
+
+    /** Moves an item from the container on this side of the connector into the network. */
     public static boolean importItem(Level level, BlockPos connector, Direction side, ConnectorSettings settings, Supplier<StorageNetwork> network) {
         BlockPos container = connector.relative(side);
         ResourceHandler<ItemResource> source = level.getCapability(Capabilities.Item.BLOCK, container, side.getOpposite());
         if (source == null) {
             return false;
         }
+        int limit = CrafterFeeder.isOutput(level, container) ? CRAFTED_AMOUNT : 1;
         Set<ItemResource> tried = new HashSet<>();
         for (int slot = 0; slot < source.size(); slot++) {
             ItemResource item = source.getResource(slot);
             if (item.isEmpty() || source.getAmountAsLong(slot) <= 0 || !settings.allows(item) || tried.contains(item)) {
                 continue;
             }
-            try (Transaction transaction = Transaction.openRoot()) {
-                // Some slots, such as a furnace's fuel, may refuse.
-                if (source.extract(slot, item, 1, transaction) != 1) {
-                    continue;
-                }
-                if (network.get().insert(level, item, 1, container, transaction) == 1) {
-                    transaction.commit();
-                    return true;
+            int amount = limit;
+            while (amount > 0) {
+                try (Transaction transaction = Transaction.openRoot()) {
+                    int extracted = source.extract(slot, item, amount, transaction);
+                    // Some slots, such as a furnace's fuel, may refuse.
+                    if (extracted == 0) {
+                        break;
+                    }
+                    int inserted = network.get().insert(level, item, extracted, container, transaction);
+                    if (inserted == extracted) {
+                        transaction.commit();
+                        return true;
+                    }
+                    if (inserted == 0) {
+                        // There is no room for this item, whichever slot it comes from.
+                        tried.add(item);
+                    }
+                    // Undo it, and try again with only as many as there is room for.
+                    amount = inserted;
                 }
             }
-            // There is no room for this item, whichever slot it comes from.
-            tried.add(item);
         }
         return false;
     }

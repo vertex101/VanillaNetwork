@@ -12,6 +12,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.entity.CrafterBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -62,7 +63,8 @@ public final class CrafterFeeder {
             return CrafterStatus.IN_USE;
         }
         StorageNetwork network = networks.get();
-        if (stock(level, network, outputPos, output, ItemResource.of(result)) >= settings.stock()) {
+        // Results that still wait in front of the Crafter to be imported count as well.
+        if (network.count(level, ItemResource.of(result), output) >= settings.stock()) {
             return CrafterStatus.IN_STOCK;
         }
         if (!hasRoom(output, result, found.get().value().getRemainingItems(input))) {
@@ -87,17 +89,18 @@ public final class CrafterFeeder {
         return true;
     }
 
-    /** How many there are, including results that still wait in front of the Crafter to be imported. */
-    private static long stock(ServerLevel level, StorageNetwork network, BlockPos outputPos, ResourceHandler<ItemResource> output, ItemResource result) {
-        long stock = network.count(level, result);
-        if (!network.contains(level, outputPos)) {
-            for (int slot = 0; slot < output.size(); slot++) {
-                if (output.getResource(slot).equals(result)) {
-                    stock += output.getAmountAsLong(slot);
+    /** Whether a Crafter puts its results into the container at this position. */
+    public static boolean isOutput(Level level, BlockPos pos) {
+        for (Direction direction : Direction.values()) {
+            BlockPos crafter = pos.relative(direction);
+            if (level.isLoaded(crafter)) {
+                BlockState state = level.getBlockState(crafter);
+                if (state.getBlock() instanceof CrafterBlock && state.getValue(BlockStateProperties.ORIENTATION).front() == direction.getOpposite()) {
+                    return true;
                 }
             }
         }
-        return stock;
+        return false;
     }
 
     /** Tries it without keeping the change. */

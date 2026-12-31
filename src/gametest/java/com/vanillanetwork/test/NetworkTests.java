@@ -35,6 +35,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.FrontAndTop;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.FunctionGameTestInstance;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -70,10 +71,13 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 @EventBusSubscriber(modid = VanillaNetwork.MOD_ID)
 public final class NetworkTests {
@@ -138,6 +142,11 @@ public final class NetworkTests {
         TESTS.put("crafter_needs_room", NetworkTests::crafterNeedsRoom);
         TESTS.put("crafter_leaves_other_items_alone", NetworkTests::crafterLeavesOtherItemsAlone);
         TESTS.put("crafter_loop", NetworkTests::crafterLoop);
+        TESTS.put("crafter_is_fast", NetworkTests::crafterIsFast);
+        TESTS.put("import_takes_what_fits", NetworkTests::importTakesWhatFits);
+        TESTS.put("shared_contents_count_once", NetworkTests::sharedContentsCountOnce);
+        TESTS.put("sophisticated_controller_counts_once", NetworkTests::sophisticatedControllerCountsOnce);
+        TESTS.put("sophisticated_double_chest_counts_once", NetworkTests::sophisticatedDoubleChestCountsOnce);
         TESTS.put("crafter_settings", NetworkTests::crafterSettings);
         TESTS.put("upgrade_is_kept_and_returned", NetworkTests::upgradeIsKeptAndReturned);
         TESTS.put("blocks_drop_themselves", NetworkTests::blocksDropThemselves);
@@ -1072,6 +1081,155 @@ public final class NetworkTests {
             helper.assertValueEqual(container(helper, HUB.north()).countItem(Items.OAK_PLANKS), 16, "planks left");
             helper.assertValueEqual(menu.status(), CrafterStatus.IN_STOCK, "status");
         });
+    }
+
+    /** At the pace of a hopper, with an import connector that keeps up although each craft makes 4 items. */
+    private static void crafterIsFast(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        ConnectorMenu menu = buildCrafter(helper, player, 64);
+        upgrade(helper, player);
+        helper.setBlock(HUB.east(), ModBlocks.CABLE.get());
+        helper.setBlock(CRAFTER.east(), ModBlocks.CABLE.get());
+        helper.setBlock(OUTPUT.east(), ModBlocks.CABLE.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.IMPORT_CONNECTOR.get()));
+        place(helper, player, OUTPUT, Direction.EAST, 0.5);
+        for (int i = 0; i < 10; i++) {
+            menu.clickMenuButton(player, ConnectorMenu.BUTTON_RAISE_MORE);
+        }
+        helper.runAfterDelay(95, () -> {
+            int stored = container(helper, HUB.north()).countItem(Items.STICK);
+            int waiting = container(helper, OUTPUT).countItem(Items.STICK);
+            helper.assertTrue(stored + waiting >= 36, "9 crafts in 95 ticks, but only made " + (stored + waiting));
+            helper.assertTrue(stored + waiting <= 48, "not faster than a hopper, but made " + (stored + waiting));
+            helper.assertTrue(waiting <= 8, "import should keep up, but left " + waiting);
+            helper.succeed();
+        });
+    }
+
+    /** Taking many results at once must not lose any when only some fit. */
+    private static void importTakesWhatFits(GameTestHelper helper) {
+        cableLine(helper, 1);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        join(helper, player, Direction.NORTH, Blocks.BARREL, ModBlocks.CONNECTOR.asItem());
+        Container storage = container(helper, HUB.north());
+        for (int slot = 0; slot < storage.getContainerSize(); slot++) {
+            storage.setItem(slot, new ItemStack(Items.DIRT, 64));
+        }
+        storage.setItem(3, new ItemStack(Items.STICK, 54));
+        join(helper, player, Direction.SOUTH, Blocks.BARREL, ModBlocks.IMPORT_CONNECTOR.get());
+        helper.setBlock(HUB.south(2), Blocks.CRAFTER.defaultBlockState().setValue(BlockStateProperties.ORIENTATION, FrontAndTop.NORTH_UP));
+        container(helper, HUB.south()).setItem(0, new ItemStack(Items.STICK, 40));
+        helper.runAfterDelay(45, () -> {
+            helper.assertValueEqual(storage.countItem(Items.STICK), 64, "stored");
+            helper.assertValueEqual(container(helper, HUB.south()).countItem(Items.STICK), 30, "left waiting");
+            helper.succeed();
+        });
+    }
+
+    private static void sharedContentsCountOnce(GameTestHelper helper) {
+        cableLine(helper, 1);
+        for (Direction side : new Direction[] {Direction.NORTH, Direction.SOUTH}) {
+            helper.setBlock(HUB.relative(side), Blocks.BARREL);
+            container(helper, HUB.relative(side)).setItem(0, new ItemStack(Items.COAL, 10));
+            container(helper, HUB.relative(side)).setItem(1, new ItemStack(Items.STICK, 3));
+        }
+        var north = new StorageNetwork.Container(helper.absolutePos(HUB.north()), Direction.SOUTH, helper.absolutePos(HUB));
+        var northAgain = new StorageNetwork.Container(helper.absolutePos(HUB.north()), Direction.UP, helper.absolutePos(HUB));
+        var south = new StorageNetwork.Container(helper.absolutePos(HUB.south()), Direction.NORTH, helper.absolutePos(HUB));
+        StorageNetwork network = new StorageNetwork(List.of(north, northAgain, south));
+        // Two barrels with equal contents are still two barrels.
+        ItemResource coal = ItemResource.of(Items.COAL);
+        helper.assertValueEqual(Set.copyOf(network.countItems(helper.getLevel())),
+                Set.of(new StoredItem(coal, 20), new StoredItem(ItemResource.of(Items.STICK), 6)), "counted");
+        var output = helper.getLevel().getCapability(Capabilities.Item.BLOCK, south.pos(), Direction.UP);
+        helper.assertValueEqual(network.count(helper.getLevel(), coal, output), 20L, "an output that is also storage");
+        helper.assertValueEqual(container(helper, HUB.north()).countItem(Items.COAL), 10, "counting must not take anything");
+        helper.succeed();
+    }
+
+    private static Block sophisticated(String name) {
+        return BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath("sophisticatedstorage", name));
+    }
+
+    /** Both of these only check something with Sophisticated Storage and Core in run/gametest/mods. */
+    private static void sophisticatedControllerCountsOnce(GameTestHelper helper) {
+        if (!ModList.get().isLoaded("sophisticatedstorage")) {
+            helper.succeed();
+            return;
+        }
+        cableLine(helper, 1);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        // A chest with a connector, which also touches a controller with a connector, as well as a chest without one.
+        BlockPos chest = HUB.south();
+        BlockPos controller = chest.east();
+        helper.setBlock(HUB.east(), ModBlocks.CABLE.get());
+        helper.setBlock(chest, sophisticated("diamond_chest"));
+        helper.setBlock(controller.east(), sophisticated("diamond_chest"));
+        helper.setBlock(controller.south(), Blocks.STONE);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(sophisticated("controller")));
+        place(helper, player, controller.south(), Direction.NORTH, 0.5);
+        helper.assertBlockPresent(sophisticated("controller"), controller);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.CONNECTOR.get(), 2));
+        place(helper, player, chest, Direction.NORTH, 0.5);
+        place(helper, player, controller, Direction.NORTH, 0.5);
+        expect(helper, 2);
+        ItemResource coal = ItemResource.of(Items.COAL);
+        helper.runAfterDelay(5, () -> {
+            insertInto(helper, chest, coal, 40);
+            insertInto(helper, controller.east(), coal, 7);
+        });
+        helper.runAfterDelay(10, () -> {
+            var viaController = helper.getLevel().getCapability(Capabilities.Item.BLOCK, helper.absolutePos(controller), Direction.NORTH);
+            long shown = 0;
+            for (int slot = 0; slot < viaController.size(); slot++) {
+                shown += viaController.getResource(slot).equals(coal) ? viaController.getAmountAsLong(slot) : 0;
+            }
+            helper.assertValueEqual(shown, 47L, "the controller should show both chests");
+            helper.assertValueEqual(stored(helper, coal), 47L, "counted");
+            // Again, since counting must not have changed anything.
+            helper.assertValueEqual(stored(helper, coal), 47L, "counted again");
+            StorageNetwork network = StorageNetwork.scan(helper.getLevel(), helper.absolutePos(HUB));
+            helper.assertValueEqual(network.extract(helper.getLevel(), coal, 100), 47, "taken out");
+            helper.assertValueEqual(stored(helper, coal), 0L, "left");
+            helper.succeed();
+        });
+    }
+
+    private static void sophisticatedDoubleChestCountsOnce(GameTestHelper helper) {
+        if (!ModList.get().isLoaded("sophisticatedstorage")) {
+            helper.succeed();
+            return;
+        }
+        cableLine(helper, 2);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        BlockPos left = HUB.south();
+        BlockPos right = left.east();
+        helper.setBlock(HUB.east(), ModBlocks.CABLE.get());
+        helper.setBlock(left.south(), Blocks.STONE);
+        helper.setBlock(right.south(), Blocks.STONE);
+        // Chests face the player, so look south to have their fronts to the north.
+        player.setYRot(0.0F);
+        for (BlockPos pos : new BlockPos[] {left, right}) {
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(sophisticated("diamond_chest")));
+            place(helper, player, pos.south(), Direction.NORTH, 0.5);
+        }
+        var type = helper.getLevel().getBlockState(helper.absolutePos(left)).getValue(ChestBlock.TYPE);
+        helper.assertTrue(type != ChestType.SINGLE, "the chests should join");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.CONNECTOR.get(), 2));
+        place(helper, player, left, Direction.NORTH, 0.5);
+        place(helper, player, right, Direction.NORTH, 0.5);
+        expect(helper, 2);
+        insertInto(helper, left, ItemResource.of(Items.COAL), 40);
+        helper.assertValueEqual(stored(helper, ItemResource.of(Items.COAL)), 40L, "counted");
+        helper.succeed();
+    }
+
+    private static void insertInto(GameTestHelper helper, BlockPos pos, ItemResource item, int amount) {
+        var handler = helper.getLevel().getCapability(Capabilities.Item.BLOCK, helper.absolutePos(pos), Direction.NORTH);
+        try (Transaction transaction = Transaction.openRoot()) {
+            helper.assertValueEqual(handler.insert(item, amount, transaction), amount, "inserted");
+            transaction.commit();
+        }
     }
 
     private static void crafterSettings(GameTestHelper helper) {

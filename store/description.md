@@ -59,7 +59,7 @@ Containers with only an import or export connector don't show up in the terminal
 2. Put a **Crafter Connector (gray)** on any other side of the Crafter. Open it, lay out a recipe, and choose how many to keep.
 3. Put an Import Connector on the chest or barrel, so the results go into your network.
 
-The connector loads one full set of ingredients at a time, and each redstone pulse crafts one set. Use a **Redstone Upgrade** on the connector and it sends the pulse itself, once for every set it loads.
+The connector loads one full set of ingredients at a time, and each redstone pulse crafts one set. Use a **Redstone Upgrade** on the connector and it sends the pulse itself, once for every set it loads, up to 2.5 sets a second.
 
 It uses exactly the items you laid out, so named or enchanted ones are safe. Ingredients that must be crafted first need their own Crafter.
 
