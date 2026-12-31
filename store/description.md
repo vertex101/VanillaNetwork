@@ -12,6 +12,7 @@ Put a connector on each chest or barrel, join them with cable, and open a termin
 - **Filters and priorities.** Decide what each container may be given and which ones fill first.
 - **Import and export connectors.** Move items in and out of furnaces, farms and other containers automatically, at the speed of a hopper.
 - **Simple autocrafting.** A Crafter Connector keeps a vanilla Crafter supplied and stops when you have enough.
+- **Hidden cables.** Facade Cables take the look of a solid block, so they disappear into walls and floors.
 - **JEI support (optional).** Press + on a recipe to fill the crafting grid from your network, or to set a Crafter Connector's recipe.
 - **No power, and no cost to run.**
 
@@ -30,6 +31,7 @@ Put a connector on each chest or barrel, join them with cable, and open a termin
 | Binder Mix | Clay ball, gravel, sand or red sand, dirt (any arrangement) | 4 |
 | Binder | Smelt Binder Mix | 1 |
 | Network Cable | 3 copper ingots in the middle row, 6 Binder above and below | 8 |
+| Facade Cable | Network Cable and a Binder (any arrangement) | 1 |
 | Network Connector | Hopper in the center, a copper ingot on each of its 4 sides | 4 |
 | Import Connector | Network Connector and a hopper (any arrangement) | 1 |
 | Export Connector | Network Connector and a dropper (any arrangement) | 1 |
@@ -62,6 +64,14 @@ Containers with only an import or export connector don't show up in the terminal
 The connector loads one full set of ingredients at a time, and each redstone pulse crafts one set. Use a **Redstone Upgrade** on the connector and it sends the pulse itself, once for every set it loads, up to 2.5 sets a second.
 
 It uses exactly the items you laid out, so named or enchanted ones are safe. Ingredients that must be crafted first need their own Crafter.
+
+## Hiding cables
+
+- **Give it a look:** right-click a Facade Cable with a solid full block, such as stone bricks or planks. The block isn't used up.
+- **Clear the look:** sneak and right-click with an empty hand.
+- **Hide cables you already have:** right-click a Network Cable with a Facade Cable to swap it. You get the cable back.
+
+Blocks you can see through, such as glass and leaves, can't be used as a look.
 
 ## Good to know
 

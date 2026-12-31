@@ -69,5 +69,6 @@
   "container.vanillanetwork.crafter_connector.status.needs_redstone": "Needs redstone",
   "container.vanillanetwork.crafter_connector.status.needs_redstone.tooltip": "Ready. Give the Crafter a redstone pulse, or use a Redstone Upgrade on this connector.",
   "container.vanillanetwork.crafter_connector.status.crafting": "Crafting",
-  "container.vanillanetwork.crafter_connector.status.crafting.tooltip": "The Crafter is working."
+  "container.vanillanetwork.crafter_connector.status.crafting.tooltip": "The Crafter is working.",
+  "block.vanillanetwork.facade_cable": "Facade Cable"
 }

@@ -6,9 +6,11 @@ import com.vanillanetwork.block.ConnectorBlock;
 import com.vanillanetwork.block.ConnectorItem;
 import com.vanillanetwork.block.ConnectorType;
 import com.vanillanetwork.block.CraftingTerminalBlock;
+import com.vanillanetwork.block.FacadeCableBlock;
 import com.vanillanetwork.block.LegacyConnectorBlock;
 import com.vanillanetwork.block.TerminalBlock;
 import com.vanillanetwork.block.entity.ConnectorBlockEntity;
+import com.vanillanetwork.block.entity.FacadeBlockEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -25,6 +27,8 @@ public final class ModBlocks {
 
     public static final DeferredBlock<CableBlock> CABLE = BLOCKS.registerBlock("cable", CableBlock::new,
             p -> p.mapColor(MapColor.COLOR_ORANGE).strength(0.5F).sound(SoundType.COPPER).noOcclusion());
+    public static final DeferredBlock<FacadeCableBlock> FACADE_CABLE = BLOCKS.registerBlock("facade_cable", FacadeCableBlock::new,
+            p -> p.mapColor(MapColor.COLOR_ORANGE).strength(1.0F).sound(SoundType.COPPER));
     public static final DeferredBlock<ConnectorBlock> CONNECTOR = BLOCKS.registerBlock("connectors", ConnectorBlock::new,
             p -> p.mapColor(MapColor.COLOR_ORANGE).strength(1.0F).sound(SoundType.COPPER).noOcclusion());
     /** Keeps the original name, so that connectors in worlds from 0.1.x are still recognized. */
@@ -51,8 +55,12 @@ public final class ModBlocks {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ConnectorBlockEntity>> CONNECTOR_ENTITY =
             BLOCK_ENTITIES.register("connector", () -> new BlockEntityType<>(ConnectorBlockEntity::new, CONNECTOR.get(), LEGACY_CONNECTOR.get()));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FacadeBlockEntity>> FACADE_ENTITY =
+            BLOCK_ENTITIES.register("facade_cable", () -> new BlockEntityType<>(FacadeBlockEntity::new, FACADE_CABLE.get()));
+
     static {
         ITEMS.registerSimpleBlockItem(CABLE);
+        ITEMS.registerSimpleBlockItem(FACADE_CABLE);
         ITEMS.registerSimpleBlockItem(TERMINAL);
         ITEMS.registerSimpleBlockItem(CRAFTING_TERMINAL);
     }

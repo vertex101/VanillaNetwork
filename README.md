@@ -20,6 +20,7 @@ Early-game, vanilla-friendly storage networks for NeoForge (Minecraft 26.3). Ite
 - [x] Several connectors in one block
 - [x] Import and export connectors
 - [x] Crafter connector
+- [x] Facade cable
 
 ## License
 [MIT](LICENSE)

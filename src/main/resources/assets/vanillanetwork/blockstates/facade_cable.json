@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "": {
+      "type": "vanillanetwork:facade",
+      "plain": {
+        "model": "vanillanetwork:block/facade_cable"
+      }
+    }
+  }
+}

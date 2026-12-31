@@ -7,6 +7,7 @@ import com.vanillanetwork.block.ConnectorBlock;
 import com.vanillanetwork.block.TerminalBlock;
 import com.vanillanetwork.block.entity.ConnectorBlockEntity;
 import com.vanillanetwork.block.entity.ConnectorSettings;
+import com.vanillanetwork.block.entity.FacadeBlockEntity;
 import com.vanillanetwork.menu.ConnectorMenu;
 import com.vanillanetwork.menu.CraftingTerminalMenu;
 import com.vanillanetwork.menu.TerminalMenu;
@@ -222,7 +223,16 @@ public final class VisualCheck {
             }
             case 441 -> minecraft.gui.screen().onClose();
             case 452 -> shoot(minecraft, "16_crafter_blocks");
-            case 456 -> minecraft.stop();
+            // Facade cables in a wall: plain, stone bricks, grass, and a log lying on its side.
+            case 456 -> onServer(minecraft, VisualCheck::buildFacades);
+            case 476 -> {
+                var facade = (FacadeBlockEntity) minecraft.level.getBlockEntity(facades().west(3));
+                report("facade look reaches players", facade.look() != null && facade.look().is(Blocks.GRASS_BLOCK));
+                shoot(minecraft, "17_facades");
+            }
+            case 478 -> onServer(minecraft, player -> ((FacadeBlockEntity) player.level().getBlockEntity(facades().west(2))).setLook(null));
+            case 492 -> shoot(minecraft, "18_facade_cleared");
+            case 496 -> minecraft.stop();
             default -> {}
         }
     }
@@ -357,6 +367,33 @@ public final class VisualCheck {
         ItemStack upgrade = new ItemStack(ModItems.REDSTONE_UPGRADE.get());
         player.level().getBlockState(crafterHub()).useItemOn(upgrade, player.level(), player, InteractionHand.MAIN_HAND,
                 new BlockHitResult(Vec3.atCenterOf(crafterHub()).add(0.0, 0.3, 0.44), Direction.NORTH, crafterHub(), false));
+    }
+
+    private static BlockPos facades() {
+        return hub().offset(-14, 0, 2);
+    }
+
+    private static void buildFacades(ServerPlayer player) {
+        ServerLevel level = player.level();
+        for (int x = 0; x <= 5; x++) {
+            for (int y = -1; y <= 1; y++) {
+                level.setBlockAndUpdate(facades().offset(-x, y, 0), Blocks.STONE_BRICKS.defaultBlockState());
+            }
+            level.setBlockAndUpdate(facades().west(x), (x == 0 || x == 5 ? ModBlocks.CABLE.get() : ModBlocks.FACADE_CABLE.get()).defaultBlockState());
+        }
+        for (int x : new int[] {0, 5}) {
+            BlockPos pos = facades().west(x);
+            level.setBlockAndUpdate(pos, Block.updateFromNeighbourShapes(level.getBlockState(pos), level, pos));
+        }
+        Item[] looks = {Items.STONE_BRICKS, Items.GRASS_BLOCK, Items.OAK_LOG};
+        for (int i = 0; i < looks.length; i++) {
+            BlockPos pos = facades().west(2 + i);
+            Direction face = looks[i] == Items.OAK_LOG ? Direction.EAST : Direction.UP;
+            level.getBlockState(pos).useItemOn(new ItemStack(looks[i]), level, player, InteractionHand.MAIN_HAND,
+                    new BlockHitResult(Vec3.atCenterOf(pos).relative(face, 0.5), face, pos, false));
+        }
+        level.setBlockAndUpdate(facades().west(3).above(), Blocks.AIR.defaultBlockState());
+        player.teleportTo(level, facades().getX() - 2.0, facades().getY() + 0.5, facades().getZ() - 3.2, Set.of(), 0.0F, 25.0F, true);
     }
 
     private static void viewFromBehind(ServerPlayer player) {

@@ -1,6 +1,7 @@
 {
   "values": [
     "vanillanetwork:cable",
+    "vanillanetwork:facade_cable",
     "vanillanetwork:connector",
     "vanillanetwork:connectors"
   ]

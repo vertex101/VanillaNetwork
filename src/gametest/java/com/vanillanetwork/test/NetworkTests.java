@@ -10,6 +10,7 @@ import com.vanillanetwork.block.TerminalBlock;
 import com.vanillanetwork.block.entity.ConnectorBlockEntity;
 import com.vanillanetwork.block.entity.ConnectorSettings;
 import com.vanillanetwork.block.entity.CrafterStatus;
+import com.vanillanetwork.block.entity.FacadeBlockEntity;
 import com.vanillanetwork.client.ItemSearch;
 import com.vanillanetwork.menu.ConnectorMenu;
 import com.vanillanetwork.menu.CraftingTerminalMenu;
@@ -48,6 +49,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ContainerLevelAccess;
@@ -64,6 +66,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.FurnaceBlock;
+import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.CrafterBlockEntity;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -149,6 +152,10 @@ public final class NetworkTests {
         TESTS.put("sophisticated_double_chest_counts_once", NetworkTests::sophisticatedDoubleChestCountsOnce);
         TESTS.put("crafter_settings", NetworkTests::crafterSettings);
         TESTS.put("upgrade_is_kept_and_returned", NetworkTests::upgradeIsKeptAndReturned);
+        TESTS.put("facade_links", NetworkTests::facadeLinks);
+        TESTS.put("facade_copies_looks", NetworkTests::facadeCopiesLooks);
+        TESTS.put("facade_look_is_kept", NetworkTests::facadeLookIsKept);
+        TESTS.put("facade_replaces_cable", NetworkTests::facadeReplacesCable);
         TESTS.put("blocks_drop_themselves", NetworkTests::blocksDropThemselves);
     }
 
@@ -293,7 +300,8 @@ public final class NetworkTests {
 
     private static void blocksDropThemselves(GameTestHelper helper) {
         int x = 1;
-        for (var block : new Block[] {ModBlocks.CABLE.get(), ModBlocks.CONNECTOR.get(), ModBlocks.TERMINAL.get(), ModBlocks.CRAFTING_TERMINAL.get()}) {
+        for (var block : new Block[] {ModBlocks.CABLE.get(), ModBlocks.CONNECTOR.get(), ModBlocks.TERMINAL.get(), ModBlocks.CRAFTING_TERMINAL.get(),
+                ModBlocks.FACADE_CABLE.get()}) {
             BlockPos pos = new BlockPos(x, 1, 4);
             helper.setBlock(pos, block);
             helper.getLevel().destroyBlock(helper.absolutePos(pos), true);
@@ -461,6 +469,7 @@ public final class NetworkTests {
         Item cu = Items.COPPER_INGOT;
         Item binder = ModItems.BINDER.get();
         expectCraft(helper, ModBlocks.CABLE.asItem(), 8, binder, binder, binder, cu, cu, cu, binder, binder, binder);
+        expectCraft(helper, ModBlocks.FACADE_CABLE.asItem(), 1, ModBlocks.CABLE.asItem(), binder);
         expectCraft(helper, ModBlocks.CRAFTING_TERMINAL.asItem(), 1, ModBlocks.TERMINAL.asItem(), Items.CRAFTING_TABLE);
         // Shapeless and small enough for the inventory's own 2x2 grid; red sand and coarse dirt also work.
         expectCraft(helper, ModItems.BINDER_MIX.get(), 4, Items.DIRT, Items.SAND, Items.AIR, Items.GRAVEL, Items.CLAY_BALL);
@@ -1230,6 +1239,89 @@ public final class NetworkTests {
             helper.assertValueEqual(handler.insert(item, amount, transaction), amount, "inserted");
             transaction.commit();
         }
+    }
+
+    private static InteractionResult useOn(GameTestHelper helper, Player player, Item item, BlockPos relative, Direction face) {
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item, 2));
+        BlockPos pos = helper.absolutePos(relative);
+        return helper.getLevel().getBlockState(pos).useItemOn(player.getMainHandItem(), helper.getLevel(), player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(Vec3.atCenterOf(pos).relative(face, 0.5), face, pos, false));
+    }
+
+    private static FacadeBlockEntity facade(GameTestHelper helper, BlockPos pos) {
+        return (FacadeBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(pos));
+    }
+
+    /** Works like any other cable, both next to cables and next to connectors. */
+    private static void facadeLinks(GameTestHelper helper) {
+        cableLine(helper, 4);
+        attach(helper, new BlockPos(5, 1, 4), Direction.NORTH, Blocks.CHEST);
+        expect(helper, 1);
+        helper.setBlock(new BlockPos(3, 1, 4), Blocks.STONE);
+        expect(helper, 0);
+        helper.setBlock(new BlockPos(3, 1, 4), ModBlocks.FACADE_CABLE.get());
+        expect(helper, 1);
+        helper.assertBlockProperty(new BlockPos(2, 1, 4), CableBlock.EAST, true);
+        helper.setBlock(new BlockPos(5, 1, 4), ModBlocks.FACADE_CABLE.get());
+        expect(helper, 1);
+        useOn(helper, helper.makeMockPlayer(GameType.SURVIVAL), Items.STONE, new BlockPos(3, 1, 4), Direction.UP);
+        expect(helper, 1);
+        helper.succeed();
+    }
+
+    private static void facadeCopiesLooks(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        helper.setBlock(HUB, ModBlocks.FACADE_CABLE.get());
+        // Blocks with gaps, blocks that need more than a model, and other parts of the network.
+        for (Item item : new Item[] {Items.GLASS, Items.OAK_LEAVES, Items.OAK_SLAB, Items.CHEST, Items.STICK, ModBlocks.TERMINAL.asItem()}) {
+            helper.assertFalse(useOn(helper, player, item, HUB, Direction.NORTH).consumesAction(), item + " should not be accepted");
+            helper.assertTrue(facade(helper, HUB).look() == null, item + " should not give a look");
+        }
+        helper.assertTrue(useOn(helper, player, Items.OAK_LOG, HUB, Direction.NORTH).consumesAction(), "a log should be accepted");
+        helper.assertValueEqual(facade(helper, HUB).look(), Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.Z), "look");
+        helper.assertValueEqual(player.getMainHandItem().getCount(), 2, "the block should not be used up");
+        // With a look, blocks can be built against it.
+        helper.assertFalse(useOn(helper, player, Items.STONE, HUB, Direction.NORTH).consumesAction(), "stone should be placed instead");
+        helper.assertTrue(facade(helper, HUB).look().is(Blocks.OAK_LOG), "the look should stay");
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        BlockPos pos = helper.absolutePos(HUB);
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.NORTH, pos, false);
+        helper.getLevel().getBlockState(pos).useWithoutItem(helper.getLevel(), player, hit);
+        helper.assertTrue(facade(helper, HUB).look() != null, "only sneaking should remove the look");
+        player.setShiftKeyDown(true);
+        helper.getLevel().getBlockState(pos).useWithoutItem(helper.getLevel(), player, hit);
+        helper.assertTrue(facade(helper, HUB).look() == null, "sneaking should remove the look");
+        helper.succeed();
+    }
+
+    private static void facadeLookIsKept(GameTestHelper helper) {
+        helper.setBlock(HUB, ModBlocks.FACADE_CABLE.get());
+        useOn(helper, helper.makeMockPlayer(GameType.SURVIVAL), Items.GRASS_BLOCK, HUB, Direction.UP);
+        var level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(HUB);
+        CompoundTag saved = facade(helper, HUB).saveWithFullMetadata(level.registryAccess());
+        CompoundTag update = facade(helper, HUB).getUpdateTag(level.registryAccess());
+        update.putString("id", "vanillanetwork:facade_cable");
+        for (CompoundTag tag : new CompoundTag[] {saved, update}) {
+            var loaded = (FacadeBlockEntity) BlockEntity.loadStatic(pos, level.getBlockState(pos), tag, level.registryAccess());
+            helper.assertValueEqual(loaded.look(), Blocks.GRASS_BLOCK.defaultBlockState(), "look");
+        }
+        helper.succeed();
+    }
+
+    private static void facadeReplacesCable(GameTestHelper helper) {
+        cableLine(helper, 4);
+        attach(helper, new BlockPos(5, 1, 4), Direction.NORTH, Blocks.CHEST);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        BlockPos middle = new BlockPos(3, 1, 4);
+        useOn(helper, player, ModBlocks.FACADE_CABLE.asItem(), middle, Direction.UP);
+        helper.assertBlockPresent(ModBlocks.FACADE_CABLE.get(), middle);
+        helper.assertValueEqual(player.getInventory().countItem(ModBlocks.FACADE_CABLE.asItem()), 1, "facade cables left");
+        helper.assertValueEqual(player.getInventory().countItem(ModBlocks.CABLE.asItem()), 1, "cables returned");
+        helper.assertItemEntityNotPresent(ModBlocks.CABLE.asItem());
+        expect(helper, 1);
+        helper.succeed();
     }
 
     private static void crafterSettings(GameTestHelper helper) {

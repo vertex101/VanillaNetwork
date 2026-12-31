@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "vanillanetwork:cable",
+    "vanillanetwork:binder"
+  ],
+  "result": {
+    "id": "vanillanetwork:facade_cable"
+  }
+}

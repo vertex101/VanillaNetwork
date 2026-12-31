@@ -25,6 +25,7 @@ public final class ModCreativeTabs {
                 output.accept(ModBlocks.CRAFTER_CONNECTOR.get());
                 output.accept(ModItems.REDSTONE_UPGRADE.get());
                 output.accept(ModBlocks.CABLE.get());
+                output.accept(ModBlocks.FACADE_CABLE.get());
                 output.accept(ModItems.BINDER_MIX.get());
                 output.accept(ModItems.BINDER.get());
             }).build());

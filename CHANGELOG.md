@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 (2026-12-31)
+
+- **Facade Cable:** a cable the size of a full block that can look like another block, so you can run your network through walls and floors. Right-click it with a solid block to copy its look; the block isn't used up. Sneak and right-click with an empty hand to clear it.
+- Right-click a Network Cable with a Facade Cable to swap it in place and get the cable back.
+
 ## 0.4.1 (2026-12-31)
 
 - The Redstone Upgrade is 2.5 times faster: it now crafts a set every 0.4 seconds, the pace of a hopper.
