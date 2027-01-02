@@ -47,7 +47,7 @@ public final class CrafterFeeder {
         BlockState state = level.getBlockState(pos);
         ResourceHandler<ItemResource> grid = level.getCapability(Capabilities.Item.BLOCK, pos, side.getOpposite());
         if (!(state.getBlock() instanceof CrafterBlock) || !(level.getBlockEntity(pos) instanceof CrafterBlockEntity crafter) || grid == null) {
-            return CrafterStatus.NO_CRAFTER;
+            return CrafterStatus.NO_MACHINE;
         }
 
         Direction front = state.getValue(BlockStateProperties.ORIENTATION).front();

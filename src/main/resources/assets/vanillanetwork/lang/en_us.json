@@ -54,8 +54,6 @@
   "container.vanillanetwork.crafter_connector.upgraded": "Redstone Upgrade: triggers the Crafter by itself. Break the connector to get it back.",
   "container.vanillanetwork.crafter_connector.status.no_recipe": "No recipe",
   "container.vanillanetwork.crafter_connector.status.no_recipe.tooltip": "Lay out a recipe on the left. The items are only copied, not used up.",
-  "container.vanillanetwork.crafter_connector.status.no_crafter": "No Crafter",
-  "container.vanillanetwork.crafter_connector.status.no_crafter.tooltip": "This connector must be on a Crafter.",
   "container.vanillanetwork.crafter_connector.status.no_output": "No output chest",
   "container.vanillanetwork.crafter_connector.status.no_output.tooltip": "Place a chest or barrel at the front of the Crafter to catch the results.",
   "container.vanillanetwork.crafter_connector.status.output_full": "Output is full",
@@ -70,5 +68,14 @@
   "container.vanillanetwork.crafter_connector.status.needs_redstone.tooltip": "Ready. Give the Crafter a redstone pulse, or use a Redstone Upgrade on this connector.",
   "container.vanillanetwork.crafter_connector.status.crafting": "Crafting",
   "container.vanillanetwork.crafter_connector.status.crafting.tooltip": "The Crafter is working.",
-  "block.vanillanetwork.facade_cable": "Facade Cable"
+  "block.vanillanetwork.facade_cable": "Facade Cable",
+  "container.vanillanetwork.crafter_connector.processing": "Crafter Connector: Process",
+  "container.vanillanetwork.crafter_connector.processing.help": "Put what goes into the machine on the left, and what comes out on the right. Right-click changes an amount. The items are only copied.",
+  "container.vanillanetwork.crafter_connector.processing.result": "What the machine makes. Click with the item, or use + in JEI.",
+  "container.vanillanetwork.crafter_connector.status.no_machine": "No machine",
+  "container.vanillanetwork.crafter_connector.status.no_machine.tooltip": "Put this connector on a Crafter, a furnace or another machine that takes items.",
+  "container.vanillanetwork.crafter_connector.status.processing": "Processing",
+  "container.vanillanetwork.crafter_connector.status.processing.tooltip": "The machine has ingredients to work on.",
+  "container.vanillanetwork.crafter_connector.status.does_not_fit": "Does not fit",
+  "container.vanillanetwork.crafter_connector.status.does_not_fit.tooltip": "The machine is full, or does not take these items from this side. Furnaces take ingredients from the top."
 }

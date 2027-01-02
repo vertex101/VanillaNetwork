@@ -67,6 +67,9 @@ class CrafterConnectorTransferHandler implements IRecipeTransferHandler<Connecto
     }
 
     private @Nullable IRecipeTransferError transfer(ConnectorMenu menu, IRecipeSlotsView recipeSlots, boolean max, boolean doTransfer) {
+        if (menu.isProcessing()) {
+            return ProcessTransferHandler.transfer(this.helper, menu, recipeSlots, doTransfer);
+        }
         List<IRecipeSlotView> inputs = recipeSlots.getSlotViews(RecipeIngredientRole.INPUT);
         if (inputs.size() > ConnectorSettings.FILTER_SIZE || menu.type() != ConnectorType.CRAFTER) {
             return this.helper.createInternalError();

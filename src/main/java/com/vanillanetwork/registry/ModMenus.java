@@ -5,6 +5,7 @@ import com.vanillanetwork.block.ConnectorType;
 import com.vanillanetwork.menu.ConnectorMenu;
 import com.vanillanetwork.menu.CraftingTerminalMenu;
 import com.vanillanetwork.menu.FillGridPayload;
+import com.vanillanetwork.menu.ProcessRecipePayload;
 import com.vanillanetwork.menu.TerminalClickPayload;
 import com.vanillanetwork.menu.TerminalContentsPayload;
 import com.vanillanetwork.menu.TerminalMenu;
@@ -31,7 +32,7 @@ public final class ModMenus {
 
     public static final DeferredHolder<MenuType<?>, MenuType<ConnectorMenu>> CONNECTOR =
             MENUS.register("connector", () -> IMenuTypeExtension.create((containerId, inventory, buffer) ->
-                    new ConnectorMenu(containerId, inventory, buffer.readEnum(ConnectorType.class))));
+                    new ConnectorMenu(containerId, inventory, buffer.readEnum(ConnectorType.class), buffer.readBoolean())));
 
     private ModMenus() {}
 
@@ -42,7 +43,7 @@ public final class ModMenus {
 
     // The client side handler is registered in VanillaNetworkClient.
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        event.registrar("1")
+        event.registrar("2")
                 .playToClient(TerminalContentsPayload.TYPE, TerminalContentsPayload.STREAM_CODEC)
                 .playToServer(TerminalClickPayload.TYPE, TerminalClickPayload.STREAM_CODEC, (payload, context) -> {
                     TerminalMenu menu = usableMenu(TerminalMenu.class, context.player(), payload.containerId());
@@ -58,6 +59,12 @@ public final class ModMenus {
                     ConnectorMenu connector = usableMenu(ConnectorMenu.class, context.player(), payload.containerId());
                     if (connector != null) {
                         connector.setRecipe(payload.options());
+                    }
+                })
+                .playToServer(ProcessRecipePayload.TYPE, ProcessRecipePayload.STREAM_CODEC, (payload, context) -> {
+                    ConnectorMenu menu = usableMenu(ConnectorMenu.class, context.player(), payload.containerId());
+                    if (menu != null) {
+                        menu.setProcess(payload.options(), payload.amounts(), payload.result());
                     }
                 });
     }

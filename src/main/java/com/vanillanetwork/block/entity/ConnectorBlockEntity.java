@@ -5,6 +5,7 @@ import com.vanillanetwork.block.LegacyConnectorBlock;
 import com.vanillanetwork.network.CrafterFeeder;
 import com.vanillanetwork.network.ItemMover;
 import com.vanillanetwork.network.NetworkNode;
+import com.vanillanetwork.network.ProcessFeeder;
 import com.vanillanetwork.network.StorageNetwork;
 import com.vanillanetwork.registry.ModBlocks;
 import com.vanillanetwork.registry.ModItems;
@@ -25,6 +26,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
@@ -73,10 +75,16 @@ public class ConnectorBlockEntity extends BlockEntity {
         this.typesChanged();
     }
 
+    /** Whether a crafter connector on this side describes what a machine does, since it is not on a Crafter. */
+    public boolean isProcessing(Direction side) {
+        return this.type(side) == ConnectorType.CRAFTER && this.level != null
+                && !(this.level.getBlockState(this.worldPosition.relative(side)).getBlock() instanceof CrafterBlock);
+    }
+
     /** Lets a crafter connector trigger its Crafter. Returns false if there is nothing to upgrade. */
     public boolean upgrade(Direction side) {
         ConnectorSettings settings = this.settings(side);
-        if (settings.type() != ConnectorType.CRAFTER || settings.isUpgraded()) {
+        if (settings.type() != ConnectorType.CRAFTER || settings.isUpgraded() || this.isProcessing(side)) {
             return false;
         }
         settings.setUpgraded(true);
@@ -112,9 +120,13 @@ public class ConnectorBlockEntity extends BlockEntity {
 
     public void open(Player player, Direction side) {
         ConnectorType type = this.type(side);
+        boolean processing = this.isProcessing(side);
         player.openMenu(new SimpleMenuProvider(
-                (containerId, inventory, user) -> this.settings(side).createMenu(containerId, inventory),
-                Component.translatable(type.translationKey())), buffer -> buffer.writeEnum(type));
+                (containerId, inventory, user) -> this.settings(side).createMenu(containerId, inventory, processing),
+                Component.translatable(type.translationKey() + (processing ? ".processing" : ""))), buffer -> {
+                    buffer.writeEnum(type);
+                    buffer.writeBoolean(processing);
+                });
     }
 
     // Moving items
@@ -130,10 +142,15 @@ public class ConnectorBlockEntity extends BlockEntity {
                     case IMPORT -> ItemMover.importItem(level, pos, side, settings, connector::network) ? MOVE_TICKS : IDLE_TICKS;
                     case EXPORT -> ItemMover.exportItem(level, pos, side, settings, connector::network) ? MOVE_TICKS : IDLE_TICKS;
                     case CRAFTER -> {
-                        CrafterStatus status = CrafterFeeder.run((ServerLevel) level, pos, side, settings, connector::network);
+                        CrafterStatus status = connector.isProcessing(side)
+                                ? ProcessFeeder.run(level, pos, side, settings, connector::network)
+                                : CrafterFeeder.run((ServerLevel) level, pos, side, settings, connector::network);
                         settings.setStatus(status);
                         // The Crafter is done by the next move. A redstone clock should not be kept waiting either.
-                        yield status == CrafterStatus.CRAFTING || status == CrafterStatus.NEEDS_REDSTONE ? MOVE_TICKS : IDLE_TICKS;
+                        yield switch (status) {
+                            case CRAFTING, NEEDS_REDSTONE, PROCESSING -> MOVE_TICKS;
+                            default -> IDLE_TICKS;
+                        };
                     }
                     case STORAGE -> IDLE_TICKS;
                 };

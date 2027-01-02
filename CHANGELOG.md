@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 (2027-01-02)
+
+- **Processing recipes:** put a Crafter Connector on a furnace or another machine instead of a Crafter, and set what goes in, what comes out and how many to keep. It sends ingredients until there are enough. It switches by itself, depending on the block it's attached to.
+- JEI's + button sets processing recipes too, from any kind of recipe that has items.
+
 ## 0.5.0 (2026-12-31)
 
 - **Facade Cable:** a cable the size of a full block that can look like another block, so you can run your network through walls and floors. Right-click it with a solid block to copy its look; the block isn't used up. Sneak and right-click with an empty hand to clear it.

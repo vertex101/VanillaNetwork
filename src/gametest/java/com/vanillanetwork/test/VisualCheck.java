@@ -232,7 +232,25 @@ public final class VisualCheck {
             }
             case 478 -> onServer(minecraft, player -> ((FacadeBlockEntity) player.level().getBlockEntity(facades().west(2))).setLook(null));
             case 492 -> shoot(minecraft, "18_facade_cleared");
-            case 496 -> minecraft.stop();
+            // A crafter connector on a furnace, set up from JEI.
+            case 494 -> onServer(minecraft, player -> {
+                player.teleportTo(crafterHub().getX() + 0.5, crafterHub().getY(), crafterHub().getZ() + 4.5);
+                player.level().setBlockAndUpdate(crafterHub().south(), Blocks.FURNACE.defaultBlockState());
+                connectorsAt(player, crafterHub()).open(player, Direction.SOUTH);
+            });
+            case 506 -> {
+                shoot(minecraft, "19_process_empty");
+                if (ModList.get().isLoaded("jei")) {
+                    report("JEI sets a process", JeiCheck.transferSmelting(minecraft, "stone").isEmpty());
+                }
+            }
+            case 530 -> {
+                ConnectorMenu menu = (ConnectorMenu) minecraft.player.containerMenu;
+                report("process settings", !ModList.get().isLoaded("jei") || menu.isProcessing() && menu.result().is(Items.STONE)
+                        && menu.getSlot(0).getItem().is(Items.COBBLESTONE) && menu.getSlot(1).getItem().isEmpty());
+                shoot(minecraft, "20_process");
+            }
+            case 534 -> minecraft.stop();
             default -> {}
         }
     }

@@ -11,7 +11,7 @@ Put a connector on each chest or barrel, join them with cable, and open a termin
 - **Crafting terminal.** Craft straight from your storage. The grid refills itself from the network after each craft.
 - **Filters and priorities.** Decide what each container may be given and which ones fill first.
 - **Import and export connectors.** Move items in and out of furnaces, farms and other containers automatically, at the speed of a hopper.
-- **Simple autocrafting.** A Crafter Connector keeps a vanilla Crafter supplied and stops when you have enough.
+- **Simple autocrafting.** A Crafter Connector keeps a vanilla Crafter, a furnace or another machine supplied, and stops when you have enough.
 - **Hidden cables.** Facade Cables take the look of a solid block, so they disappear into walls and floors.
 - **JEI support (optional).** Press + on a recipe to fill the crafting grid from your network, or to set a Crafter Connector's recipe.
 - **No power, and no cost to run.**
@@ -64,6 +64,16 @@ Containers with only an import or export connector don't show up in the terminal
 The connector loads one full set of ingredients at a time, and each redstone pulse crafts one set. Use a **Redstone Upgrade** on the connector and it sends the pulse itself, once for every set it loads, up to 2.5 sets a second.
 
 It uses exactly the items you laid out, so named or enchanted ones are safe. Ingredients that must be crafted first need their own Crafter.
+
+## Furnaces and other machines
+
+A Crafter Connector on anything other than a Crafter uses a processing recipe: you set what goes in, what comes out, and how many to keep. For a furnace:
+
+1. Put the **Crafter Connector** on top. Open it, put the ingredient on the left and the result on the right, or press + on a smelting recipe in JEI.
+2. Put an **Export Connector** on a side, and list your fuel.
+3. Put an **Import Connector** below to bring the results into your network.
+
+It only sends ingredients while you have fewer than you want to keep, and no more than two sets at a time. Machines from other mods work if they take items from the side the connector is on.
 
 ## Hiding cables
 

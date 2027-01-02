@@ -4,6 +4,7 @@ import com.vanillanetwork.VanillaNetwork;
 import com.vanillanetwork.block.ConnectorType;
 import com.vanillanetwork.block.entity.ConnectorSettings;
 import com.vanillanetwork.block.entity.ConnectorSettings.Mode;
+import com.vanillanetwork.block.entity.CrafterStatus;
 import com.vanillanetwork.menu.ConnectorMenu;
 import com.vanillanetwork.registry.ModItems;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -138,9 +139,14 @@ public class ConnectorScreen extends AbstractContainerScreen<ConnectorMenu> {
         String status = this.menu.status().translationKey();
         graphics.text(this.font, Component.translatable(status), 68, 62, LABEL_COLOR, false);
         if (mouseX >= 68 && mouseX < 170 && mouseY >= 60 && mouseY < 72) {
-            this.showTooltip(graphics, status + ".tooltip", mouseX, mouseY);
+            boolean describe = this.menu.isProcessing() && this.menu.status() == CrafterStatus.NO_RECIPE;
+            this.showTooltip(graphics, describe ? key + ".processing.help" : status + ".tooltip", mouseX, mouseY);
         }
-        if (this.menu.isUpgraded()) {
+        if (this.menu.isProcessing() && this.menu.result().isEmpty() && this.menu.getCarried().isEmpty()
+                && mouseX >= 98 && mouseX < 114 && mouseY >= 18 && mouseY < 34) {
+            this.showTooltip(graphics, key + ".processing.result", mouseX, mouseY);
+        }
+        if (this.menu.isUpgraded() && !this.menu.isProcessing()) {
             graphics.item(new ItemStack(ModItems.REDSTONE_UPGRADE.get()), 152, 18);
             if (mouseX >= 152 && mouseX < 168 && mouseY >= 18 && mouseY < 34) {
                 this.showTooltip(graphics, key + ".upgraded", mouseX, mouseY);

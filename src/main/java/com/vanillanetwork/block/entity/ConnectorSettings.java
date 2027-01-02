@@ -48,18 +48,9 @@ public final class ConnectorSettings {
     private final Predicate<Player> stillValid;
     private final Supplier<List<StoredItem>> storedItems;
     /** Holds copies that only show which items are listed. They are never given to anyone. */
-    private final SimpleContainer filter = new SimpleContainer(FILTER_SIZE) {
-        @Override
-        public void setChanged() {
-            super.setChanged();
-            ConnectorSettings.this.onChange.run();
-        }
-
-        @Override
-        public boolean stillValid(Player player) {
-            return ConnectorSettings.this.stillValid.test(player);
-        }
-    };
+    private final SimpleContainer filter = this.copies(FILTER_SIZE);
+    /** What a machine makes of the listed items, for a crafter connector that is not on a Crafter. Also a copy. */
+    private final SimpleContainer result = this.copies(1);
     private ConnectorType type = ConnectorType.STORAGE;
     private Mode mode = Mode.ONLY;
     private int priority;
@@ -108,6 +99,21 @@ public final class ConnectorSettings {
         this.onChange = onChange;
         this.stillValid = stillValid;
         this.storedItems = storedItems;
+    }
+
+    private SimpleContainer copies(int size) {
+        return new SimpleContainer(size) {
+            @Override
+            public void setChanged() {
+                super.setChanged();
+                ConnectorSettings.this.onChange.run();
+            }
+
+            @Override
+            public boolean stillValid(Player player) {
+                return ConnectorSettings.this.stillValid.test(player);
+            }
+        };
     }
 
     public ConnectorType type() {
@@ -164,6 +170,11 @@ public final class ConnectorSettings {
         return this.storedItems.get();
     }
 
+    /** What a machine makes of the listed items. */
+    public Container result() {
+        return this.result;
+    }
+
     public Container filter() {
         return this.filter;
     }
@@ -182,8 +193,8 @@ public final class ConnectorSettings {
         return this.filter.hasAnyMatching(stack -> !stack.isEmpty() && item.is(stack.getItem()));
     }
 
-    public ConnectorMenu createMenu(int containerId, Inventory inventory) {
-        return new ConnectorMenu(containerId, inventory, this);
+    public ConnectorMenu createMenu(int containerId, Inventory inventory, boolean processing) {
+        return new ConnectorMenu(containerId, inventory, this, processing);
     }
 
     void save(ValueOutput output) {
@@ -193,6 +204,8 @@ public final class ConnectorSettings {
         output.putInt("priority", this.priority);
         output.putInt("stock", this.stock);
         output.putBoolean("upgraded", this.upgraded);
+        ItemStack result = this.result.getItem(0);
+        output.storeNullable("result", ItemStack.CODEC, result.isEmpty() ? null : result);
     }
 
     void load(ValueInput input) {
@@ -204,5 +217,6 @@ public final class ConnectorSettings {
         this.priority = Mth.clamp(input.getIntOr("priority", 0), -MAX_PRIORITY, MAX_PRIORITY);
         this.stock = Mth.clamp(input.getIntOr("stock", 16), 0, MAX_STOCK);
         this.upgraded = input.getBooleanOr("upgraded", false);
+        this.result.getItems().set(0, input.read("result", ItemStack.CODEC).orElse(ItemStack.EMPTY));
     }
 }

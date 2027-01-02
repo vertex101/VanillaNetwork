@@ -152,6 +152,12 @@ public final class NetworkTests {
         TESTS.put("sophisticated_double_chest_counts_once", NetworkTests::sophisticatedDoubleChestCountsOnce);
         TESTS.put("crafter_settings", NetworkTests::crafterSettings);
         TESTS.put("upgrade_is_kept_and_returned", NetworkTests::upgradeIsKeptAndReturned);
+        TESTS.put("process_smelts_up_to_stock", NetworkTests::processSmeltsUpToStock);
+        TESTS.put("process_keeps_machine_busy", NetworkTests::processKeepsMachineBusy);
+        TESTS.put("process_ignores_fuel", NetworkTests::processIgnoresFuel);
+        TESTS.put("process_sends_full_sets", NetworkTests::processSendsFullSets);
+        TESTS.put("process_reports_problems", NetworkTests::processReportsProblems);
+        TESTS.put("process_settings", NetworkTests::processSettings);
         TESTS.put("facade_links", NetworkTests::facadeLinks);
         TESTS.put("facade_copies_looks", NetworkTests::facadeCopiesLooks);
         TESTS.put("facade_look_is_kept", NetworkTests::facadeLookIsKept);
@@ -171,7 +177,7 @@ public final class NetworkTests {
         var environment = event.registerEnvironment(id("default"));
         TESTS.keySet().forEach(name -> event.registerTest(id(name), new FunctionGameTestInstance(
                 ResourceKey.create(Registries.TEST_FUNCTION, id(name)),
-                new TestData<>(environment, id("test_area"), 100, 1, true))));
+                new TestData<>(environment, id("test_area"), 200, 1, true))));
     }
 
     private static void findsContainers(GameTestHelper helper) {
@@ -679,7 +685,7 @@ public final class NetworkTests {
         var saved = helper.getLevel().getBlockEntity(pos).saveWithFullMetadata(registries);
         var loaded = (ConnectorBlockEntity) BlockEntity.loadStatic(pos, helper.getLevel().getBlockState(pos), saved, registries);
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
-        ConnectorMenu reopened = loaded.settings(Direction.NORTH).createMenu(1, player.getInventory());
+        ConnectorMenu reopened = loaded.settings(Direction.NORTH).createMenu(1, player.getInventory(), false);
         expectStack(helper, reopened.getSlot(6).getItem(), Items.EMERALD, 1);
         helper.assertValueEqual(reopened.mode(), ConnectorSettings.Mode.EXCEPT, "saved mode");
         helper.assertValueEqual(reopened.priority(), 1, "saved priority");
@@ -1241,6 +1247,166 @@ public final class NetworkTests {
         }
     }
 
+    private static final BlockPos MACHINE = HUB.south();
+
+    /** Storage to the north, and a machine with a crafter connector on its top. */
+    private static ConnectorMenu buildMachine(GameTestHelper helper, Player player, Block machine) {
+        cableLine(helper, 1);
+        join(helper, player, Direction.NORTH, Blocks.CHEST, ModBlocks.CONNECTOR.asItem());
+        helper.setBlock(MACHINE, machine);
+        helper.setBlock(HUB.above(), ModBlocks.CABLE.get());
+        helper.setBlock(MACHINE.above(), ModBlocks.CABLE.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.CRAFTER_CONNECTOR.get()));
+        place(helper, player, MACHINE, Direction.UP, 0.5);
+        return connectorMenu(helper, MACHINE.above(), Direction.DOWN, player);
+    }
+
+    private static Container machine(GameTestHelper helper) {
+        return (Container) helper.getLevel().getBlockEntity(helper.absolutePos(MACHINE));
+    }
+
+    private static void setProcess(ConnectorMenu menu, Item result, int keep, ItemStack... ingredients) {
+        menu.setProcess(Arrays.stream(ingredients).map(stack -> List.of(ItemResource.of(stack))).toList(),
+                Arrays.stream(ingredients).map(ItemStack::getCount).toList(), new ItemStack(result));
+        int change = keep - menu.stock();
+        for (int i = 0; i < Math.abs(change); i++) {
+            menu.clickMenuButton(null, change < 0 ? ConnectorMenu.BUTTON_LOWER : ConnectorMenu.BUTTON_RAISE);
+        }
+    }
+
+    /** A real blast furnace, which takes 100 ticks, with its result imported from the side. */
+    private static void processSmeltsUpToStock(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        ConnectorMenu menu = buildMachine(helper, player, Blocks.BLAST_FURNACE);
+        Container storage = container(helper, HUB.north());
+        storage.setItem(0, new ItemStack(Items.RAW_IRON, 10));
+        machine(helper).setItem(1, new ItemStack(Items.COAL, 2));
+        setProcess(menu, Items.IRON_INGOT, 1, new ItemStack(Items.RAW_IRON));
+        helper.runAfterDelay(160, () -> {
+            helper.assertValueEqual(machine(helper).getItem(2).getCount(), 1, "ingots waiting in the furnace");
+            helper.assertTrue(machine(helper).getItem(0).isEmpty(), "nothing more should be sent");
+            helper.assertValueEqual(storage.countItem(Items.RAW_IRON), 9, "raw iron left");
+            helper.assertValueEqual(menu.status(), CrafterStatus.IN_STOCK, "status");
+            helper.succeed();
+        });
+    }
+
+    /** One waits while another is smelted, and everything on its way counts towards the amount to keep. */
+    private static void processKeepsMachineBusy(GameTestHelper helper) {
+        ConnectorMenu menu = buildMachine(helper, helper.makeMockPlayer(GameType.SURVIVAL), Blocks.FURNACE);
+        Container storage = container(helper, HUB.north());
+        storage.setItem(0, new ItemStack(Items.RAW_IRON, 10));
+        storage.setItem(1, new ItemStack(Items.IRON_INGOT, 4));
+        setProcess(menu, Items.IRON_INGOT, 16, new ItemStack(Items.RAW_IRON));
+        helper.runAfterDelay(45, () -> {
+            expectStack(helper, machine(helper).getItem(0), Items.RAW_IRON, 2);
+            helper.assertValueEqual(menu.status(), CrafterStatus.PROCESSING, "status");
+            // 4 in storage, 1 finished and 1 waiting make 6.
+            machine(helper).setItem(0, new ItemStack(Items.RAW_IRON));
+            machine(helper).setItem(2, new ItemStack(Items.IRON_INGOT));
+            setProcess(menu, Items.IRON_INGOT, 6, new ItemStack(Items.RAW_IRON));
+        });
+        helper.runAfterDelay(90, () -> {
+            expectStack(helper, machine(helper).getItem(0), Items.RAW_IRON, 1);
+            helper.assertValueEqual(storage.countItem(Items.RAW_IRON), 8, "raw iron left");
+            helper.succeed();
+        });
+    }
+
+    /** Logs burn and make charcoal, so the ones used as fuel must not count as waiting. */
+    private static void processIgnoresFuel(GameTestHelper helper) {
+        ConnectorMenu menu = buildMachine(helper, helper.makeMockPlayer(GameType.SURVIVAL), Blocks.FURNACE);
+        container(helper, HUB.north()).setItem(0, new ItemStack(Items.OAK_LOG, 10));
+        machine(helper).setItem(1, new ItemStack(Items.OAK_LOG, 5));
+        setProcess(menu, Items.CHARCOAL, 16, new ItemStack(Items.OAK_LOG));
+        helper.runAfterDelay(45, () -> {
+            expectStack(helper, machine(helper).getItem(0), Items.OAK_LOG, 2);
+            helper.succeed();
+        });
+    }
+
+    private static void processSendsFullSets(GameTestHelper helper) {
+        ConnectorMenu menu = buildMachine(helper, helper.makeMockPlayer(GameType.SURVIVAL), Blocks.BARREL);
+        Container storage = container(helper, HUB.north());
+        storage.setItem(0, new ItemStack(Items.SAND, 8));
+        ItemStack named = new ItemStack(Items.GRAVEL, 5);
+        named.set(DataComponents.CUSTOM_NAME, Component.literal("Keepsake"));
+        storage.setItem(1, named);
+        setProcess(menu, Items.BRICK, 16, new ItemStack(Items.SAND, 3), new ItemStack(Items.GRAVEL));
+        helper.runAfterDelay(45, () -> {
+            helper.assertTrue(machine(helper).isEmpty(), "sand must not be sent without plain gravel");
+            helper.assertValueEqual(storage.countItem(Items.SAND), 8, "sand left");
+            helper.assertValueEqual(menu.status(), CrafterStatus.MISSING_ITEMS, "status");
+            storage.setItem(2, new ItemStack(Items.GRAVEL, 5));
+        });
+        helper.runAfterDelay(100, () -> {
+            helper.assertValueEqual(machine(helper).countItem(Items.SAND), 6, "two sets of sand");
+            helper.assertValueEqual(machine(helper).countItem(Items.GRAVEL), 2, "two sets of gravel");
+            helper.succeed();
+        });
+    }
+
+    private static void processReportsProblems(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        buildMachine(helper, player, Blocks.FURNACE);
+        container(helper, HUB.north()).setItem(0, new ItemStack(Items.RAW_IRON, 10));
+        // The side of a furnace only takes fuel.
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModBlocks.CRAFTER_CONNECTOR.get()));
+        place(helper, player, MACHINE, Direction.NORTH, 0.5);
+        ConnectorMenu side = connectorMenu(helper, HUB, Direction.SOUTH, player);
+        helper.runAfterDelay(25, () -> {
+            helper.assertValueEqual(side.status(), CrafterStatus.NO_RECIPE, "status without a recipe");
+            setProcess(side, Items.IRON_INGOT, 16, new ItemStack(Items.RAW_IRON));
+        });
+        helper.runAfterDelay(50, () -> {
+            helper.assertValueEqual(side.status(), CrafterStatus.DOES_NOT_FIT, "status on the side");
+            helper.assertValueEqual(container(helper, HUB.north()).countItem(Items.RAW_IRON), 10, "raw iron left");
+            upgrade(helper, player);
+            helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "a furnace has no use for the upgrade");
+            helper.setBlock(MACHINE, Blocks.STONE);
+        });
+        helper.runAfterDelay(75, () -> {
+            helper.assertValueEqual(side.status(), CrafterStatus.NO_MACHINE, "status on stone");
+            helper.succeed();
+        });
+    }
+
+    private static void processSettings(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        ConnectorMenu menu = buildMachine(helper, player, Blocks.FURNACE);
+        helper.assertTrue(menu.isProcessing(), "a furnace is for processing");
+        int rightClick = 1;
+        int resultSlot = menu.slots.size() - 1;
+        menu.setCarried(new ItemStack(Items.RAW_IRON, 20));
+        menu.clicked(0, LEFT_CLICK, ContainerInput.PICKUP, player);
+        menu.clicked(0, rightClick, ContainerInput.PICKUP, player);
+        expectStack(helper, menu.getSlot(0).getItem(), Items.RAW_IRON, 2);
+        expectStack(helper, menu.getCarried(), Items.RAW_IRON, 20);
+        menu.setCarried(new ItemStack(Items.IRON_INGOT, 5));
+        menu.clicked(resultSlot, LEFT_CLICK, ContainerInput.PICKUP, player);
+        menu.broadcastChanges();
+        expectStack(helper, menu.result(), Items.IRON_INGOT, 1);
+        // Copies must never become real items.
+        menu.setCarried(ItemStack.EMPTY);
+        for (ContainerInput input : ContainerInput.values()) {
+            if (input != ContainerInput.PICKUP && input != ContainerInput.QUICK_MOVE) {
+                menu.clicked(resultSlot, LEFT_CLICK, input, player);
+            }
+        }
+        menu.quickMoveStack(player, resultSlot);
+        helper.assertTrue(menu.getCarried().isEmpty() && player.getInventory().countItem(Items.IRON_INGOT) == 0, "the result must not be taken");
+
+        BlockPos pos = helper.absolutePos(MACHINE.above());
+        var level = helper.getLevel();
+        var loaded = (ConnectorBlockEntity) BlockEntity.loadStatic(pos, level.getBlockState(pos),
+                level.getBlockEntity(pos).saveWithFullMetadata(level.registryAccess()), level.registryAccess());
+        expectStack(helper, loaded.settings(Direction.DOWN).recipe().getFirst(), Items.RAW_IRON, 2);
+        expectStack(helper, loaded.settings(Direction.DOWN).result().getItem(0), Items.IRON_INGOT, 1);
+        menu.clicked(resultSlot, LEFT_CLICK, ContainerInput.PICKUP, player);
+        helper.assertTrue(menu.result().isEmpty(), "an empty cursor should clear the result");
+        helper.succeed();
+    }
+
     private static InteractionResult useOn(GameTestHelper helper, Player player, Item item, BlockPos relative, Direction face) {
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item, 2));
         BlockPos pos = helper.absolutePos(relative);
@@ -1494,7 +1660,7 @@ public final class NetworkTests {
 
     private static ConnectorMenu connectorMenu(GameTestHelper helper, BlockPos connector, Direction side, Player player) {
         var entity = (ConnectorBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(connector));
-        return entity.settings(side).createMenu(1, player.getInventory());
+        return entity.settings(side).createMenu(1, player.getInventory(), entity.isProcessing(side));
     }
 
     private static void gridPlanChoosesWell(GameTestHelper helper) {

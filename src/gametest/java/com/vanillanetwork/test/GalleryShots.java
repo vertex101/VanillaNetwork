@@ -250,7 +250,7 @@ public final class GalleryShots {
 
         var connector = (ConnectorBlockEntity) level.getBlockEntity(crafter.east());
         connector.upgrade(Direction.WEST);
-        ConnectorMenu menu = connector.settings(Direction.WEST).createMenu(0, player.getInventory());
+        ConnectorMenu menu = connector.settings(Direction.WEST).createMenu(0, player.getInventory(), false);
         for (int slot = 0; slot < PISTON.length; slot++) {
             menu.getSlot(slot).set(new ItemStack(PISTON[slot]));
         }
