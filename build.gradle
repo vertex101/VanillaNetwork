@@ -55,7 +55,7 @@ base {
     archivesName = mod_id
 }
 
-// Mojang ships Java 25 to end users in 26.3, so mods should target Java 25.
+// Mojang ships Java 25 to end users since 26.3, so mods should target Java 25.
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 neoForge {
@@ -72,27 +72,29 @@ neoForge {
     runs {
         client {
             client()
+            gameDirectory = project.file("run/${minecraft_version}/client")
             // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
         server {
             server()
+            gameDirectory = project.file("run/${minecraft_version}/server")
             programArgument '--nogui'
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
-        // Builds a sample network in a new world, saves screenshots to run/visual/screenshots, then exits.
+        // Builds a sample network in a new world, saves screenshots to run/<version>/visual/screenshots, then exits.
         visualCheck {
             client()
-            gameDirectory = project.file("run/visual")
+            gameDirectory = project.file("run/${minecraft_version}/visual")
             systemProperty 'vanillanetwork.visualCheck', 'true'
         }
 
-        // Builds a storage room, saves pictures for the store pages to run/gallery/screenshots, then exits.
+        // Builds a storage room, saves pictures for the store pages to run/<version>/gallery/screenshots, then exits.
         gallery {
             client()
-            gameDirectory = project.file("run/gallery")
+            gameDirectory = project.file("run/${minecraft_version}/gallery")
             systemProperty 'vanillanetwork.gallery', 'true'
             programArguments.addAll '--width', '1920', '--height', '1080'
         }
@@ -103,7 +105,7 @@ neoForge {
         gameTestServer {
             type = "gameTestServer"
             // Own folder (inside the git-ignored run/) so it can run alongside the client
-            gameDirectory = project.file("run/gametest")
+            gameDirectory = project.file("run/${minecraft_version}/gametest")
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
@@ -152,7 +154,7 @@ configurations {
 }
 
 dependencies {
-    // Only needed to compile the optional JEI support. To test with JEI, put its jars in run/mods.
+    // Only needed to compile the optional JEI support. To test with JEI, put its jars in run/<version>/client/mods.
     for (config in ['compileOnly', 'gametestCompileOnly']) {
         add(config, "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}")
         add(config, "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}")

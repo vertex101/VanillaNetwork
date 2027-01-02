@@ -6,7 +6,6 @@ import com.vanillanetwork.network.StoredItem;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import net.minecraft.util.Mth;
 import net.minecraft.world.Container;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.SimpleContainer;
@@ -40,7 +39,7 @@ public final class ConnectorSettings {
 
         /** Tolerates unknown values, which an edited or newer world could contain. */
         public static Mode byIndex(int index) {
-            return values()[Mth.clamp(index, 0, values().length - 1)];
+            return values()[Math.clamp(index, 0, values().length - 1)];
         }
     }
 
@@ -77,8 +76,8 @@ public final class ConnectorSettings {
         public void set(int index, int value) {
             switch (index) {
                 case DATA_MODE -> ConnectorSettings.this.mode = Mode.byIndex(value);
-                case DATA_PRIORITY -> ConnectorSettings.this.priority = Mth.clamp(value, -MAX_PRIORITY, MAX_PRIORITY);
-                case DATA_STOCK -> ConnectorSettings.this.stock = Mth.clamp(value, 0, MAX_STOCK);
+                case DATA_PRIORITY -> ConnectorSettings.this.priority = Math.clamp(value, -MAX_PRIORITY, MAX_PRIORITY);
+                case DATA_STOCK -> ConnectorSettings.this.stock = Math.clamp(value, 0, MAX_STOCK);
                 default -> {}
             }
             ConnectorSettings.this.onChange.run();
@@ -214,8 +213,8 @@ public final class ConnectorSettings {
         this.filter.getItems().clear();
         ContainerHelper.loadAllItems(input, this.filter.getItems());
         this.mode = Mode.byIndex(input.getIntOr("mode", 0));
-        this.priority = Mth.clamp(input.getIntOr("priority", 0), -MAX_PRIORITY, MAX_PRIORITY);
-        this.stock = Mth.clamp(input.getIntOr("stock", 16), 0, MAX_STOCK);
+        this.priority = Math.clamp(input.getIntOr("priority", 0), -MAX_PRIORITY, MAX_PRIORITY);
+        this.stock = Math.clamp(input.getIntOr("stock", 16), 0, MAX_STOCK);
         this.upgraded = input.getBooleanOr("upgraded", false);
         this.result.getItems().set(0, input.read("result", ItemStack.CODEC).orElse(ItemStack.EMPTY));
     }

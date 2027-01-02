@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Updated to Minecraft 26.4.1. NeoForge for it is still in beta, and needs to be 26.4.1.12-beta or newer.
+
 ## 0.6.0 (2027-01-02)
 
 - **Processing recipes:** put a Crafter Connector on a furnace or another machine instead of a Crafter, and set what goes in, what comes out and how many to keep. It sends ingredients until there are enough. It switches by itself, depending on the block it's attached to.

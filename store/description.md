@@ -94,7 +94,7 @@ Blocks you can see through, such as glass and leaves, can't be used as a look.
 
 ## Requirements
 
-- Minecraft 26.3 with NeoForge 26.3.0.119 or newer
+- Minecraft 26.4.1 with NeoForge 26.4.1.12-beta or newer
 - Needed on both the client and the server
 - JEI is optional
 

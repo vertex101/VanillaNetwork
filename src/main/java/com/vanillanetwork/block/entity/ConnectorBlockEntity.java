@@ -14,15 +14,17 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -123,10 +125,13 @@ public class ConnectorBlockEntity extends BlockEntity {
         boolean processing = this.isProcessing(side);
         player.openMenu(new SimpleMenuProvider(
                 (containerId, inventory, user) -> this.settings(side).createMenu(containerId, inventory, processing),
-                Component.translatable(type.translationKey() + (processing ? ".processing" : ""))), buffer -> {
-                    buffer.writeEnum(type);
-                    buffer.writeBoolean(processing);
-                });
+                Component.translatable(type.translationKey() + (processing ? ".processing" : ""))) {
+            @Override
+            public void writeClientSideData(AbstractContainerMenu menu, RegistryFriendlyByteBuf buffer) {
+                buffer.writeEnum(type);
+                buffer.writeBoolean(processing);
+            }
+        });
     }
 
     // Moving items
@@ -200,7 +205,7 @@ public class ConnectorBlockEntity extends BlockEntity {
 
     /** Players only need the types, to draw the block. The rest is sent when they open the settings. */
     @Override
-    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+    public CompoundTag getUpdateTag(HolderGetter.Provider registries) {
         CompoundTag tag = new CompoundTag();
         if (this.getBlockState().getBlock() instanceof NetworkNode node) {
             for (Direction side : node.connectorSides(this.getBlockState())) {

@@ -84,7 +84,7 @@ Early-game, vanilla-friendly storage networks. Link chests and barrels with cabl
 [[dependencies.${mod_id}]]
     modId="jei"
     type="optional"
-    versionRange="[31.0,)"
+    versionRange="[32.0,)"
     ordering="NONE"
     side="BOTH"
 

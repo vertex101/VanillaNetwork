@@ -225,7 +225,7 @@ public class ConnectorBlock extends Block implements EntityBlock, NetworkNode {
             Direction side = this.clickedConnector(state, pos, hitResult);
             if (side != null && level.getBlockEntity(pos) instanceof ConnectorBlockEntity connector && connector.upgrade(side)) {
                 stack.consume(1, player);
-                level.playSound(player, pos, SoundEvents.COPPER_PLACE, SoundSource.BLOCKS);
+                SoundEvents.COPPER.placeSound().ifPresent(sound -> level.playSound(player, pos, sound, SoundSource.BLOCKS));
                 return InteractionResult.SUCCESS;
             }
         }

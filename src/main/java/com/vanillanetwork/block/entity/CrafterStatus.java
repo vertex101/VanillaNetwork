@@ -1,7 +1,6 @@
 package com.vanillanetwork.block.entity;
 
 import java.util.Locale;
-import net.minecraft.util.Mth;
 
 /** What a crafter connector is doing, or what keeps it from working. Shown in its settings. */
 public enum CrafterStatus {
@@ -24,7 +23,7 @@ public enum CrafterStatus {
     DOES_NOT_FIT;
 
     public static CrafterStatus byIndex(int index) {
-        return values()[Mth.clamp(index, 0, values().length - 1)];
+        return values()[Math.clamp(index, 0, values().length - 1)];
     }
 
     public String translationKey() {

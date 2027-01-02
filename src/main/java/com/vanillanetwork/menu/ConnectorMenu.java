@@ -71,12 +71,12 @@ public class ConnectorMenu extends AbstractContainerMenu {
         this.data = data;
         for (int slot = 0; slot < FILTER_SIZE; slot++) {
             this.addSlot(type == ConnectorType.CRAFTER
-                    ? new FilterSlot(filter, slot, 8 + slot % 3 * 18, 18 + slot / 3 * 18)
-                    : new FilterSlot(filter, slot, 8 + slot * 18, 20));
+                    ? new FilterSlot(filter, slot, 8 + slot % 3 * 18, 18 + slot / 3 * 18, Slot.Section.INPUT)
+                    : new FilterSlot(filter, slot, 8 + slot * 18, 20, Slot.Section.CONTAINER));
         }
         this.addStandardInventorySlots(inventory, 8, 90);
         if (type == ConnectorType.CRAFTER) {
-            this.addSlot(new FilterSlot(this.result, 0, 98, 18));
+            this.addSlot(new FilterSlot(this.result, 0, 98, 18, Slot.Section.RESULT));
         }
         this.addDataSlots(data);
     }
@@ -263,8 +263,8 @@ public class ConnectorMenu extends AbstractContainerMenu {
     }
 
     private static class FilterSlot extends Slot {
-        FilterSlot(Container container, int slot, int x, int y) {
-            super(container, slot, x, y);
+        FilterSlot(Container container, int slot, int x, int y, Slot.Section section) {
+            super(container, slot, x, y, section);
         }
 
         @Override

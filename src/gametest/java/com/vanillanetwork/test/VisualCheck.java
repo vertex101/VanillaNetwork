@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.MouseHandler;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.CharacterEvent;
@@ -53,6 +54,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.util.ObfuscationReflectionHelper;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 
@@ -91,6 +93,9 @@ public final class VisualCheck {
             case 76 -> onServer(minecraft, VisualCheck::viewCloseUp);
             case 88 -> shoot(minecraft, "1_close_up");
             case 90 -> onServer(minecraft, player -> open(player, origin));
+            case 104 -> at(minecraft, 26, 36, 0);
+            case 107 -> shoot(minecraft, "2_terminal_tooltip");
+            case 108 -> at(minecraft, -50, 0, 0);
             case 110 -> shoot(minecraft, "2_terminal");
             // Real clicks through the screen: take the first item, store it again, then store the torches.
             case 111 -> click(minecraft, 8, 18, 0);
@@ -110,7 +115,7 @@ public final class VisualCheck {
             case 148 -> {
                 click(minecraft, 105, 2, 0);
                 release(minecraft, 105, 2);
-                minecraft.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_E, InputConstants.KEY_E, 0));
+                minecraft.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_E, InputConstants.KEY_E, 0, false));
                 "sword".chars().forEach(letter -> minecraft.gui.screen().charTyped(new CharacterEvent(letter)));
             }
             case 154 -> shoot(minecraft, "5_search");
@@ -140,7 +145,7 @@ public final class VisualCheck {
             case 223 -> minecraft.gui.screen().onClose();
             case 232 -> report("closing returns items", minecraft.player.getInventory().countItem(Items.COBBLESTONE) == 8
                     && minecraft.player.getInventory().countItem(Items.FURNACE) == 1);
-            // JEI's + button, if JEI is in run/visual/mods.
+            // JEI's + button, if JEI is in run/<version>/visual/mods.
             case 234 -> onServer(minecraft, player -> open(player, origin.west()));
             case 244 -> {
                 if (ModList.get().isLoaded("jei")) {
@@ -459,8 +464,15 @@ public final class VisualCheck {
 
     private static MouseButtonEvent at(Minecraft minecraft, int x, int y, int modifiers, int button) {
         var screen = (AbstractContainerScreen<?>) minecraft.gui.screen();
-        return new MouseButtonEvent(screen.getLeftPos() + x + 8, screen.getTopPos() + y + 8,
-                new MouseButtonInfo(button, modifiers));
+        double mouseX = screen.getLeftPos() + x + 8;
+        double mouseY = screen.getTopPos() + y + 8;
+        // Slots look at where the mouse is instead of at the event.
+        var window = minecraft.getWindow();
+        ObfuscationReflectionHelper.setPrivateValue(MouseHandler.class, minecraft.mouseHandler,
+                mouseX * window.getScreenWidth() / window.getGuiScaledWidth(), "xpos");
+        ObfuscationReflectionHelper.setPrivateValue(MouseHandler.class, minecraft.mouseHandler,
+                mouseY * window.getScreenHeight() / window.getGuiScaledHeight(), "ypos");
+        return new MouseButtonEvent(mouseX, mouseY, new MouseButtonInfo(button, modifiers));
     }
 
     private static void report(String check, boolean passed) {

@@ -7,7 +7,6 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
-import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 
 /** Sent when a player clicks the network's item list. It is only a request: the server decides what moves. */
@@ -31,7 +30,7 @@ public record TerminalClickPayload(int containerId, Action action, Optional<Item
             new Type<>(Identifier.fromNamespaceAndPath(VanillaNetwork.MOD_ID, "terminal_click"));
     public static final StreamCodec<RegistryFriendlyByteBuf, TerminalClickPayload> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, TerminalClickPayload::containerId,
-            NeoForgeStreamCodecs.enumCodec(Action.class), TerminalClickPayload::action,
+            ByteBufCodecs.enumCodec(Action.class, Action::ordinal), TerminalClickPayload::action,
             ByteBufCodecs.optional(ItemResource.STREAM_CODEC), TerminalClickPayload::item,
             TerminalClickPayload::new);
 

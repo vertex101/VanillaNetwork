@@ -51,7 +51,7 @@ public class CraftingTerminalMenu extends TerminalMenu {
         // To the right of the inventory, so the item list keeps its full height.
         this.addSlot(new RefillingResultSlot(this.player, 224, 196));
         for (int slot = 0; slot < GRID_SLOTS; slot++) {
-            this.addSlot(new Slot(this.craftSlots, slot, 206 + slot % GRID_SIZE * 18, 120 + slot / GRID_SIZE * 18));
+            this.addSlot(new Slot(this.craftSlots, slot, 206 + slot % GRID_SIZE * 18, 120 + slot / GRID_SIZE * 18, Slot.Section.INPUT));
         }
     }
 

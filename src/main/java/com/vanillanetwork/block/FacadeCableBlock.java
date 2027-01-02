@@ -2,8 +2,11 @@ package com.vanillanetwork.block;
 
 import com.vanillanetwork.block.entity.FacadeBlockEntity;
 import com.vanillanetwork.network.NetworkNode;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -18,9 +21,9 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.RenderShape;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jspecify.annotations.Nullable;
@@ -49,8 +52,9 @@ public class FacadeCableBlock extends Block implements EntityBlock, NetworkNode 
             BlockState look = lookOf(stack, level, player, hand, hitResult);
             if (look != null) {
                 facade.setLook(look);
-                SoundType sound = look.getSoundType();
-                level.playSound(player, pos, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
+                BlockSoundSet sounds = look.getSounds(level);
+                sounds.placeSound().ifPresent(sound ->
+                        level.playSound(player, pos, sound, SoundSource.BLOCKS, (sounds.volume() + 1.0F) / 2.0F, sounds.pitch() * 0.8F));
                 return InteractionResult.SUCCESS;
             }
         }
@@ -76,16 +80,16 @@ public class FacadeCableBlock extends Block implements EntityBlock, NetworkNode 
         if (player.isSecondaryUseActive() && player.mayBuild() && player.getMainHandItem().isEmpty()
                 && level.getBlockEntity(pos) instanceof FacadeBlockEntity facade && facade.look() != null) {
             facade.setLook(null);
-            level.playSound(player, pos, this.soundType.getHitSound(), SoundSource.BLOCKS);
+            SoundEvents.COPPER.hitSound().ifPresent(sound -> level.playSound(player, pos, sound, SoundSource.BLOCKS));
             return InteractionResult.SUCCESS;
         }
         return InteractionResult.PASS;
     }
 
     @Override
-    public SoundType getSoundType(BlockState state, LevelReader level, BlockPos pos, @Nullable Entity entity) {
+    public Optional<ResourceKey<BlockSoundSet>> getSounds(BlockState state, LevelReader level, BlockPos pos, @Nullable Entity entity) {
         return level.getBlockEntity(pos) instanceof FacadeBlockEntity facade && facade.look() != null
-                ? facade.look().getSoundType() : super.getSoundType(state, level, pos, entity);
+                ? facade.look().getSounds() : super.getSounds(state, level, pos, entity);
     }
 
     /** Lets connected textures of other mods treat this as the block it looks like. */

@@ -1,41 +1,45 @@
 package com.vanillanetwork.client;
 
+import com.mojang.serialization.MapCodec;
 import com.vanillanetwork.VanillaNetwork;
 import com.vanillanetwork.menu.CraftingTerminalMenu;
 import com.vanillanetwork.menu.TerminalContentsPayload;
 import com.vanillanetwork.menu.TerminalMenu;
 import com.vanillanetwork.registry.ModBlocks;
 import com.vanillanetwork.registry.ModMenus;
-import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
-import net.neoforged.neoforge.client.event.RegisterBlockStateModels;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.client.model.block.CustomUnbakedBlockStateModel;
 import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
+import net.neoforged.neoforge.client.registries.DependentDeferredRegister;
+import net.neoforged.neoforge.client.registries.NeoForgeClientRegistries;
+import net.neoforged.neoforge.registries.DeferredRegister;
 
 @Mod(value = VanillaNetwork.MOD_ID, dist = Dist.CLIENT)
 @EventBusSubscriber(modid = VanillaNetwork.MOD_ID, value = Dist.CLIENT)
 public final class VanillaNetworkClient {
-    public VanillaNetworkClient(ModContainer container) {
+    private static final DependentDeferredRegister.MenuScreen SCREENS = DependentDeferredRegister.createMenuScreens(VanillaNetwork.MOD_ID);
+    private static final DeferredRegister<MapCodec<? extends CustomUnbakedBlockStateModel>> MODELS =
+            DeferredRegister.create(NeoForgeClientRegistries.Keys.BLOCK_STATE_MODEL_TYPE, VanillaNetwork.MOD_ID);
+
+    static {
+        SCREENS.registerScreen(ModMenus.TERMINAL, TerminalScreen<TerminalMenu>::new);
+        SCREENS.registerScreen(ModMenus.CRAFTING_TERMINAL, TerminalScreen<CraftingTerminalMenu>::new);
+        SCREENS.registerScreen(ModMenus.CONNECTOR, ConnectorScreen::new);
+        MODELS.register("connector_panel", () -> ConnectorPanelModel.Unbaked.MAP_CODEC);
+        MODELS.register("facade", () -> FacadeModel.Unbaked.MAP_CODEC);
+    }
+
+    public VanillaNetworkClient(ModContainer container, IEventBus modEventBus) {
+        SCREENS.register(modEventBus);
+        MODELS.register(modEventBus);
         container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
-    }
-
-    @SubscribeEvent
-    static void registerScreens(RegisterMenuScreensEvent event) {
-        event.register(ModMenus.TERMINAL.get(), TerminalScreen<TerminalMenu>::new);
-        event.register(ModMenus.CRAFTING_TERMINAL.get(), TerminalScreen<CraftingTerminalMenu>::new);
-        event.register(ModMenus.CONNECTOR.get(), ConnectorScreen::new);
-    }
-
-    @SubscribeEvent
-    static void registerModels(RegisterBlockStateModels event) {
-        event.registerModel(Identifier.fromNamespaceAndPath(VanillaNetwork.MOD_ID, "connector_panel"), ConnectorPanelModel.Unbaked.MAP_CODEC);
-        event.registerModel(Identifier.fromNamespaceAndPath(VanillaNetwork.MOD_ID, "facade"), FacadeModel.Unbaked.MAP_CODEC);
     }
 
     @SubscribeEvent

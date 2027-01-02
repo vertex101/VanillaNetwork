@@ -1,11 +1,11 @@
 # Vanilla Network
 
-Early-game, vanilla-friendly storage networks for NeoForge (Minecraft 26.3). Items stay in your chests and barrels; the network is only a view of them.
+Early-game, vanilla-friendly storage networks for NeoForge (Minecraft 26.4.1). Items stay in your chests and barrels; the network is only a view of them.
 
 - `gradlew runClient`: start the game with the mod
 - `gradlew runGameTestServer`: run the in-game tests
-- `gradlew runVisualCheck`: build a sample network and save screenshots to `run/visual/screenshots`
-- `gradlew runGallery`: build a storage room and save pictures for the store pages to `run/gallery/screenshots`
+- `gradlew runVisualCheck`: build a sample network and save screenshots to `run/26.4.1/visual/screenshots`
+- `gradlew runGallery`: build a storage room and save pictures for the store pages to `run/26.4.1/gallery/screenshots`
 - `gradlew build`: build the jar into `build/libs`
 
 ## Roadmap

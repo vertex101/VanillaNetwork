@@ -45,7 +45,7 @@ public class CableBlock extends LinkingBlock {
             return super.useItemOn(stack, state, level, pos, player, hand, hitResult);
         }
         level.setBlock(pos, facade, Block.UPDATE_ALL_IMMEDIATE);
-        level.playSound(player, pos, SoundEvents.COPPER_PLACE, SoundSource.BLOCKS);
+        SoundEvents.COPPER.placeSound().ifPresent(sound -> level.playSound(player, pos, sound, SoundSource.BLOCKS));
         if (!level.isClientSide() && !player.hasInfiniteMaterials()) {
             stack.shrink(1);
             player.getInventory().placeItemBackInInventory(new ItemStack(this), Prediction.SERVER_ONLY);

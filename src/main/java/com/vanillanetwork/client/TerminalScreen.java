@@ -14,13 +14,13 @@ import java.util.Locale;
 import java.util.Optional;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -112,21 +112,21 @@ public class TerminalScreen<T extends TerminalMenu> extends AbstractContainerScr
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-        super.extractBackground(graphics, mouseX, mouseY, a);
+    public void extractBackground(GuiGraphicsExtractor graphics) {
+        super.extractBackground(graphics);
         this.updateEntries();
-        graphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND, this.leftPos, this.topPos, 0.0F, 0.0F, MAIN_WIDTH, MAIN_HEIGHT, 256, 256);
+        graphics.blit(GuiPipeline.TEXTURED, BACKGROUND, this.leftPos, this.topPos, 0.0F, 0.0F, MAIN_WIDTH, MAIN_HEIGHT, 256, 256);
         if (this.crafting) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, CRAFTING_PANEL, this.leftPos + MAIN_WIDTH, this.topPos + PANEL_Y, 0.0F, 0.0F,
+            graphics.blit(GuiPipeline.TEXTURED, CRAFTING_PANEL, this.leftPos + MAIN_WIDTH, this.topPos + PANEL_Y, 0.0F, 0.0F,
                     PANEL_WIDTH, PANEL_HEIGHT, 128, 128);
         }
 
         int maxRow = this.maxFirstRow();
         int scrollerY = maxRow == 0 ? 0 : (GRID_HEIGHT - 2 - SCROLLER_HEIGHT) * this.firstRow / maxRow;
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, maxRow == 0 ? SCROLLER_DISABLED : SCROLLER,
+        graphics.blitSprite(GuiPipeline.TEXTURED, maxRow == 0 ? SCROLLER_DISABLED : SCROLLER,
                 this.leftPos + SCROLLBAR_X, this.topPos + GRID_Y + scrollerY, SCROLLER_WIDTH, SCROLLER_HEIGHT);
 
-        int hovered = this.hoveredEntry(mouseX, mouseY);
+        int hovered = this.hoveredEntry(graphics.mouseX(), graphics.mouseY());
         int first = this.firstRow * TerminalMenu.COLUMNS;
         int last = Math.min(this.entries.size(), first + TerminalMenu.ROWS * TerminalMenu.COLUMNS);
         for (int index = first; index < last; index++) {
@@ -146,7 +146,7 @@ public class TerminalScreen<T extends TerminalMenu> extends AbstractContainerScr
 
     private void extractEntry(GuiGraphicsExtractor graphics, Entry entry, int x, int y, boolean hovered) {
         if (hovered) {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, HIGHLIGHT_BACK, x - 4, y - 4, 24, 24);
+            graphics.blitSprite(GuiPipeline.TEXTURED, HIGHLIGHT_BACK, x - 4, y - 4, 24, 24);
         }
         graphics.item(entry.icon(), x, y);
         String count = entry.item().count() == 1 ? "" : StoredItem.shorten(entry.item().count());
@@ -163,7 +163,7 @@ public class TerminalScreen<T extends TerminalMenu> extends AbstractContainerScr
             graphics.pose().popMatrix();
         }
         if (hovered) {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, HIGHLIGHT_FRONT, x - 4, y - 4, 24, 24);
+            graphics.blitSprite(GuiPipeline.TEXTURED, HIGHLIGHT_FRONT, x - 4, y - 4, 24, 24);
         }
     }
 
@@ -183,8 +183,8 @@ public class TerminalScreen<T extends TerminalMenu> extends AbstractContainerScr
     }
 
     @Override
-    protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        super.extractLabels(graphics, mouseX, mouseY);
+    protected void extractLabels(GuiGraphicsExtractor graphics) {
+        super.extractLabels(graphics);
         if (this.shownContents != null) {
             Component containers = Component.translatable("container.vanillanetwork.terminal.containers", this.shownContents.containerCount());
             graphics.text(this.font, containers, GRID_X + GRID_WIDTH - 1 - this.font.width(containers), this.inventoryLabelY, LABEL_COLOR, false);
@@ -192,18 +192,18 @@ public class TerminalScreen<T extends TerminalMenu> extends AbstractContainerScr
     }
 
     @Override
-    protected void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        int hovered = this.hoveredEntry(mouseX, mouseY);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+        int hovered = this.hoveredEntry(graphics.mouseX(), graphics.mouseY());
         if (hovered < 0 || !this.menu.getCarried().isEmpty()) {
-            super.extractTooltip(graphics, mouseX, mouseY);
             return;
         }
         Entry entry = this.entries.get(hovered);
         ItemStack icon = entry.icon();
-        List<Component> lines = new ArrayList<>(this.getTooltipFromContainerItem(icon));
+        List<Component> lines = new ArrayList<>(getTooltipFromItem(this.minecraft, icon));
         lines.add(Component.translatable("container.vanillanetwork.terminal.stored", String.format("%,d", entry.item().count()))
                 .withStyle(ChatFormatting.GRAY));
-        graphics.setTooltipForNextFrame(this.font, lines, icon.getTooltipImage(), icon, mouseX, mouseY, icon.get(DataComponents.TOOLTIP_STYLE));
+        graphics.setTooltipForNextFrame(this.font, lines, icon.getTooltipImage(), icon, graphics.mouseX(), graphics.mouseY(), icon.get(DataComponents.TOOLTIP_STYLE));
     }
 
     private void updateEntries() {
@@ -289,9 +289,9 @@ public class TerminalScreen<T extends TerminalMenu> extends AbstractContainerScr
 
     /** The empty area above the crafting panel is outside the screen, so clicking there drops the held item. */
     @Override
-    protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top) {
-        return super.hasClickedOutside(mouseX, mouseY, left, top)
-                || this.crafting && mouseX >= left + MAIN_WIDTH && mouseY < top + PANEL_Y;
+    protected boolean hasClickedOutside(double mouseX, double mouseY) {
+        return super.hasClickedOutside(mouseX, mouseY)
+                || this.crafting && mouseX >= this.leftPos + MAIN_WIDTH && mouseY < this.topPos + PANEL_Y;
     }
 
     /** While typing, letters must not trigger shortcuts such as closing the screen. */
@@ -356,7 +356,7 @@ public class TerminalScreen<T extends TerminalMenu> extends AbstractContainerScr
         if (super.mouseScrolled(x, y, scrollX, scrollY)) {
             return true;
         }
-        this.firstRow = Mth.clamp(this.firstRow - (int) Math.signum(scrollY), 0, this.maxFirstRow());
+        this.firstRow = Math.clamp(this.firstRow - (int) Math.signum(scrollY), 0, this.maxFirstRow());
         return true;
     }
 
@@ -384,6 +384,6 @@ public class TerminalScreen<T extends TerminalMenu> extends AbstractContainerScr
     private void scrollTo(double mouseY) {
         double track = GRID_HEIGHT - 2 - SCROLLER_HEIGHT;
         double position = (mouseY - this.topPos - GRID_Y - SCROLLER_HEIGHT / 2.0) / track;
-        this.firstRow = (int) Math.round(Mth.clamp(position, 0.0, 1.0) * this.maxFirstRow());
+        this.firstRow = (int) Math.round(Math.clamp(position, 0.0, 1.0) * this.maxFirstRow());
     }
 }

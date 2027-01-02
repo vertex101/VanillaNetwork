@@ -1166,7 +1166,7 @@ public final class NetworkTests {
         return BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath("sophisticatedstorage", name));
     }
 
-    /** Both of these only check something with Sophisticated Storage and Core in run/gametest/mods. */
+    /** Both of these only check something with Sophisticated Storage and Core in run/<version>/gametest/mods. */
     private static void sophisticatedControllerCountsOnce(GameTestHelper helper) {
         if (!ModList.get().isLoaded("sophisticatedstorage")) {
             helper.succeed();

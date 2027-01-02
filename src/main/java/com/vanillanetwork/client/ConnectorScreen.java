@@ -8,12 +8,12 @@ import com.vanillanetwork.block.entity.CrafterStatus;
 import com.vanillanetwork.menu.ConnectorMenu;
 import com.vanillanetwork.registry.ModItems;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
@@ -48,9 +48,10 @@ public class ConnectorScreen extends AbstractContainerScreen<ConnectorMenu> {
         Tooltip amount = Tooltip.create(Component.translatable(isCrafter ? type.translationKey() + ".stock.tooltip" : KEY + "priority.tooltip"));
         this.lowerButton.setTooltip(amount);
         this.raiseButton.setTooltip(amount);
-        this.lowerButton.visible = type == ConnectorType.STORAGE || isCrafter;
-        this.raiseButton.visible = this.lowerButton.visible;
-        this.modeButton.visible = type == ConnectorType.STORAGE || type == ConnectorType.IMPORT;
+        boolean hasAmount = type == ConnectorType.STORAGE || isCrafter;
+        this.lowerButton.setVisible(hasAmount);
+        this.raiseButton.setVisible(hasAmount);
+        this.modeButton.setVisible(type == ConnectorType.STORAGE || type == ConnectorType.IMPORT);
         this.updateButtons();
     }
 
@@ -105,21 +106,21 @@ public class ConnectorScreen extends AbstractContainerScreen<ConnectorMenu> {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-        super.extractBackground(graphics, mouseX, mouseY, a);
+    public void extractBackground(GuiGraphicsExtractor graphics) {
+        super.extractBackground(graphics);
         Identifier background = this.menu.type() == ConnectorType.CRAFTER ? CRAFTER_BACKGROUND : BACKGROUND;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, background, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);
+        graphics.blit(GuiPipeline.TEXTURED, background, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);
     }
 
     @Override
-    protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        super.extractLabels(graphics, mouseX, mouseY);
+    protected void extractLabels(GuiGraphicsExtractor graphics) {
+        super.extractLabels(graphics);
         if (this.menu.type() == ConnectorType.EXPORT) {
             graphics.text(this.font, Component.translatable(this.menu.type().translationKey() + ".help"), 8, 45, LABEL_COLOR, false);
             graphics.text(this.font, Component.translatable(this.menu.type().translationKey() + ".help_amount"), 8, 57, LABEL_COLOR, false);
         }
         if (this.menu.type() == ConnectorType.CRAFTER) {
-            this.extractCrafterLabels(graphics, mouseX - this.leftPos, mouseY - this.topPos);
+            this.extractCrafterLabels(graphics, graphics.mouseX() - this.leftPos, graphics.mouseY() - this.topPos);
         }
         if (this.menu.type() != ConnectorType.STORAGE) {
             return;
